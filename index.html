@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>관리자화면 · 5조</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <style>
+      /* 관리자화면 전용 스타일. 공통 css/style.css는 수정하지 않습니다. */
+      label.admin-check {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        margin: 0;
+      }
+
+      label.admin-check input {
+        width: auto;
+      }
+
+      .btn-danger {
+        background: #fff;
+        border: 1px solid var(--danger);
+        color: var(--danger);
+        padding: 0.4rem 0.7rem;
+      }
+
+      .btn-danger:hover {
+        background: #fde8e8;
+      }
+
+      tr.suspect td {
+        background: #fff8f6;
+      }
+
+      #admin-status {
+        margin: 0 0 0.75rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <p class="eyebrow">관리자화면</p>
+        <h1>
+          재학생 진로·수강 수요 분석 및 교과목 추천 -
+          <span style="color: #1d4ed8;">관리자 화면</span>
+        </h1>
+        <p>
+          수요 및 추가 의견 목록을 점검해 도배되거나 의미 없는 글을 정리할 수
+          있으며, 학생화면·교수화면의 운영 현황을 확인하고 각 화면으로 이동할 수
+          있습니다.
+        </p>
+        <div class="meta-row">
+          <span class="chip site-pill">관리자화면</span>
+          <span class="chip">수요 <strong id="demand-count">0</strong>건</span>
+          <span class="chip"
+            >검토·공개 <strong id="completion-rate">0</strong>%</span
+          >
+          <button type="button" class="btn btn-ghost" id="hub-refresh">
+            새로고침
+          </button>
+          <button type="button" class="btn btn-ghost" id="hub-reset">
+            데이터 초기화
+          </button>
+          <button type="button" class="btn btn-ghost" id="hub-clear-all">
+            데이터 완전 초기화
+          </button>
+          <button type="button" class="btn btn-ghost" id="hub-backup">
+            데이터 백업
+          </button>
+          <button type="button" class="btn btn-ghost" id="hub-restore">
+            백업 복원
+          </button>
+          <input
+            type="file"
+            id="hub-restore-file"
+            accept=".json,application/json"
+            hidden
+          />
+          <button type="button" class="btn btn-ghost" id="hub-logout">
+            로그아웃
+          </button>
+        </div>
+      </header>
+
+      <nav class="tabs" aria-label="관리자 화면">
+        <button type="button" class="tab-btn active" data-tab="demands">
+          수요 목록 점검
+        </button>
+        <button type="button" class="tab-btn" data-tab="extra-admin">
+          추가 의견함 점검
+        </button>
+        <button type="button" class="tab-btn" data-tab="metrics">
+          현황·이행률
+        </button>
+        <button type="button" class="tab-btn" data-tab="portal">
+          화면 이동
+        </button>
+      </nav>
+
+      <p class="form-msg" id="admin-status" role="status"></p>
+
+      <section class="panel active" id="panel-demands">
+        <h2>수요 목록 점검</h2>
+        <p class="lead">
+          도배되거나 의미가 없는 글은 삭제할 수 있으며, 삭제하면 학생화면과
+          교수화면에도 같이 반영됩니다.
+        </p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="demand-search">과목명·사유 검색</label>
+            <input
+              id="demand-search"
+              type="search"
+              placeholder="예: 행정법, 데이터"
+              autocomplete="off"
+            />
+          </div>
+          <label class="admin-check" for="demand-suspect">
+            <input id="demand-suspect" type="checkbox" />
+            이상 문구 의심 보기
+          </label>
+          <button type="button" class="btn btn-ghost" id="demand-filter-reset">
+            조건 초기화
+          </button>
+        </div>
+        <p class="muted" id="demand-visible-label">
+          표시 <strong id="demand-visible">0</strong>건
+        </p>
+        <div class="table-wrap">
+          <table id="demand-table">
+            <thead>
+              <tr>
+                <th>접수번호</th>
+                <th>학년</th>
+                <th>희망 진로</th>
+                <th>희망 과목</th>
+                <th>요청 사유</th>
+                <th>현재 군집</th>
+                <th>작성자</th>
+                <th>정리</th>
+              </tr>
+            </thead>
+            <tbody id="demand-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-extra-admin">
+        <h2>추가 의견함 점검</h2>
+        <p class="lead">
+          미반영(반려) 결과에 대해 학생이 제출한 추가 의견을 확인합니다.
+          도배되거나 부적절한 의견은 삭제할 수 있으며, 삭제하면 학생화면과
+          교수화면에도 즉시 반영됩니다.
+        </p>
+        <div class="toolbar">
+          <label class="admin-check" for="extra-suspect">
+            <input id="extra-suspect" type="checkbox" />
+            이상 문구 의심 보기
+          </label>
+        </div>
+        <p class="muted">표시 <strong id="extra-visible">0</strong>건</p>
+        <div class="table-wrap">
+          <table id="extra-table">
+            <thead>
+              <tr>
+                <th>작성자</th>
+                <th>군집명</th>
+                <th>내용</th>
+                <th>교수 확인</th>
+                <th>작성일시</th>
+                <th>정리</th>
+              </tr>
+            </thead>
+            <tbody id="extra-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-metrics">
+        <h2>현황·이행률</h2>
+        <p class="lead">
+          접수된 학생 수요가 학과에서 실제로 검토·공개 및 개선 조치된 비율을
+          확인할 수 있습니다.
+        </p>
+        <div id="metrics-board" class="metrics-grid"></div>
+        <p class="kpi-note">
+          의견검토 및 결과공개율: 접수된 수요 중 교수 검토 및 결과 공개가 완료된
+          비율 · 개선 조치율: 실제 개설·개편으로 이어진 비율
+        </p>
+        <div class="toolbar" style="margin-top: 1.25rem">
+          <div class="field">
+            <label for="metrics-result-filter">상태 필터</label>
+            <select id="metrics-result-filter">
+              <option value="ALL">전체</option>
+              <option value="PENDING">검토 중</option>
+              <option value="개설">개설</option>
+              <option value="개편">개편</option>
+              <option value="미반영">미반영</option>
+            </select>
+          </div>
+        </div>
+        <div id="metrics-result-cards" class="result-cards"></div>
+      </section>
+
+      <section class="panel" id="panel-portal">
+        <h2>화면 이동</h2>
+        <p class="lead">관리자는 학생·교수의 화면으로 이동할 수 있습니다.</p>
+
+        <div class="grid-2">
+          <a class="portal-card site-a" href="a.html">
+            <span class="chip site-pill">학생화면</span>
+            <h3>수요 신청 · 내역 · 현황</h3>
+            <p>개설 희망 교과목 신청, 내 신청 내역, 현황·이행률 및 추가 의견 제출</p>
+          </a>
+          <a class="portal-card site-b" href="b.html">
+            <span class="chip site-pill b">교수화면</span>
+            <h3>분석 · 추천 · 결정 · 추가 의견</h3>
+            <p>수요 군집 분석·교과목 추천, 개설/개편/미반영 결정, 추가 의견 확인</p>
+          </a>
+        </div>
+      </section>
+    </div>
+    <div
+      class="move-notice"
+      id="cluster-move-notice"
+      role="status"
+      aria-live="polite"
+      hidden
+    >
+      군집 이동이 완료되었습니다.
+    </div>
+    <script src="js/data.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/storage.js"></script>
+    <script src="js/cluster.js"></script>
+    <script src="js/dashboard.js"></script>
+    <script>
+      var adminState = null;
+
+      function setAdminStatus(message, isError) {
+        var el = document.getElementById("admin-status");
+        el.textContent = message || "";
+        el.className = "form-msg" + (message ? (isError ? " error" : " ok") : "");
+      }
+
+      function switchAdminTab(tabId) {
+        document.querySelectorAll(".tab-btn").forEach(function (btn) {
+          btn.classList.toggle("active", btn.dataset.tab === tabId);
+        });
+        document.querySelectorAll(".panel").forEach(function (panel) {
+          panel.classList.toggle("active", panel.id === "panel-" + tabId);
+        });
+        if (tabId === "metrics") renderAdminMetrics(adminState || loadState());
+      }
+
+      function formatCreatedAt(ts) {
+        if (!ts) return "-";
+        var d = new Date(ts);
+        if (isNaN(d.getTime())) return String(ts);
+        return (
+          d.getFullYear() +
+          "-" +
+          String(d.getMonth() + 1).padStart(2, "0") +
+          "-" +
+          String(d.getDate()).padStart(2, "0") +
+          " " +
+          String(d.getHours()).padStart(2, "0") +
+          ":" +
+          String(d.getMinutes()).padStart(2, "0")
+        );
+      }
+
+      /* 학생·교수화면과 동일한 기준으로 2대 이행률을 계산합니다. (누적 archivedMetrics 포함) */
+      function computeFulfillmentMetrics(state) {
+        var demands = getActiveDemands(state.demands);
+        var archived = (state && state.archivedMetrics) || {
+          total: 0,
+          reviewed: 0,
+          improved: 0,
+        };
+        var currentReviewed = 0;
+        var currentImproved = 0;
+
+        demands.forEach(function (d) {
+          var decision = findDecisionForDemand(state.decisions || [], d);
+          if (!decision) return;
+          var status = normalizeStatus(decision.status);
+          currentReviewed += 1;
+          if (status === DECISION_STATUS.OPEN || status === DECISION_STATUS.REVISE) {
+            currentImproved += 1;
+          }
+        });
+
+        var total = (Number(archived.total) || 0) + demands.length;
+        var reviewed = (Number(archived.reviewed) || 0) + currentReviewed;
+        var improved = (Number(archived.improved) || 0) + currentImproved;
+
+        function pct(n) {
+          if (!total) return 0;
+          return Math.round((n / total) * 1000) / 10;
+        }
+
+        return {
+          total: total,
+          reviewed: reviewed,
+          improved: improved,
+          reviewRate: pct(reviewed),
+          improveRate: pct(improved),
+        };
+      }
+
+      function showClusterMoveNotice() {
+        var el = document.getElementById("cluster-move-notice");
+        if (!el) return;
+        el.textContent = "군집 이동이 완료되었습니다.";
+        el.hidden = false;
+
+        if (showClusterMoveNotice._handler) {
+          document.removeEventListener("click", showClusterMoveNotice._handler);
+          showClusterMoveNotice._handler = null;
+        }
+        clearTimeout(showClusterMoveNotice._timer);
+        showClusterMoveNotice._timer = setTimeout(function () {
+          showClusterMoveNotice._handler = function () {
+            el.hidden = true;
+            showClusterMoveNotice._handler = null;
+          };
+          document.addEventListener("click", showClusterMoveNotice._handler, {
+            once: true,
+          });
+        }, 0);
+      }
+
+      function formatBackupTimestamp(date) {
+        var d = date || new Date();
+        return (
+          String(d.getFullYear()) +
+          String(d.getMonth() + 1).padStart(2, "0") +
+          String(d.getDate()).padStart(2, "0") +
+          "-" +
+          String(d.getHours()).padStart(2, "0") +
+          String(d.getMinutes()).padStart(2, "0") +
+          String(d.getSeconds()).padStart(2, "0")
+        );
+      }
+
+      function updateAdminChrome(state) {
+        var metrics = computeFulfillmentMetrics(state);
+        document.getElementById("demand-count").textContent = String(
+          getActiveDemands(state.demands).length
+        );
+        document.getElementById("completion-rate").textContent = String(
+          metrics.reviewRate
+        );
+      }
+
+      function metricsStatusClass(label) {
+        if (label === "검토 중") return "badge pending";
+        if (label === "미반영") return "badge reject";
+        return "badge ok";
+      }
+
+      function renderAdminMetrics(state) {
+        var m = computeFulfillmentMetrics(state);
+        var cards = [
+          {
+            title: "의견검토 및 결과공개율",
+            rate: m.reviewRate,
+            detail: m.reviewed + "/" + m.total + "건",
+          },
+          {
+            title: "개선 조치율",
+            rate: m.improveRate,
+            detail: m.improved + "/" + m.total + "건",
+          },
+        ];
+
+        document.getElementById("metrics-board").innerHTML = cards
+          .map(function (c) {
+            var width = Math.max(0, Math.min(100, c.rate));
+            return (
+              '<article class="metric-card">' +
+              "<h3>" +
+              escapeHtml(c.title) +
+              "</h3>" +
+              '<p class="metric-rate">' +
+              c.rate +
+              "%</p>" +
+              '<div class="metric-bar"><span style="width:' +
+              width +
+              '%"></span></div>' +
+              '<p class="muted">' +
+              escapeHtml(c.detail) +
+              "</p>" +
+              "</article>"
+            );
+          })
+          .join("");
+
+        renderAdminMetricsResults(state);
+      }
+
+      function renderAdminMetricsResults(state, openClusterId) {
+        var root = document.getElementById("metrics-result-cards");
+        if (!root) return;
+        if (openClusterId !== undefined) {
+          renderAdminMetricsResults._openClusterId = openClusterId;
+        }
+        var activeClusterId = renderAdminMetricsResults._openClusterId || null;
+        var filterEl = document.getElementById("metrics-result-filter");
+        var filter = filterEl ? filterEl.value : "ALL";
+
+        var activeDemands = getActiveDemands(state.demands);
+        var summaries = buildClusterSummaries(activeDemands);
+
+        var clusterGroups = [];
+        summaries.forEach(function (cluster) {
+          var demands = getClusterDemands(activeDemands, cluster.id);
+          var items = demands
+            .map(function (d) {
+              var dec = findDecisionForDemand(state.decisions || [], d);
+              var label = dec ? normalizeStatus(dec.status) : "검토 중";
+              var sub = dec ? getCourseById(dec.substituteCourseId) : null;
+              return {
+                demand: d,
+                status: label,
+                reasonLabel: dec ? reasonLabel(dec.reasonCode) : "",
+                reasonText: dec ? dec.reasonText || "" : "",
+                substituteName: sub ? courseDisplayName(sub) : "",
+              };
+            })
+            .filter(function (item) {
+              if (filter === "ALL") return true;
+              if (filter === "PENDING") return item.status === "검토 중";
+              return item.status === filter;
+            });
+
+          if (items.length) {
+            clusterGroups.push({
+              clusterId: cluster.id,
+              clusterName: cluster.name,
+              items: items,
+            });
+          }
+        });
+
+        if (!clusterGroups.length) {
+          root.innerHTML =
+            '<p class="empty-block">조건에 맞는 결과가 없습니다.</p>';
+          return;
+        }
+
+        root.innerHTML = clusterGroups
+          .map(function (group) {
+            var isOpen = activeClusterId === group.clusterId;
+            var sampleSubjects = [];
+            var statusSet = {};
+            group.items.forEach(function (it) {
+              if (
+                it.demand.subject &&
+                sampleSubjects.indexOf(it.demand.subject) === -1
+              ) {
+                sampleSubjects.push(it.demand.subject);
+              }
+              statusSet[it.status] = true;
+            });
+            var uniqueStatuses = Object.keys(statusSet);
+            var summaryStatus =
+              uniqueStatuses.length === 1 ? uniqueStatuses[0] : "혼합";
+            var summaryBadgeClass =
+              summaryStatus === "혼합"
+                ? "badge sub"
+                : metricsStatusClass(summaryStatus);
+
+            var detailsHtml = "";
+            if (isOpen) {
+              detailsHtml =
+                '<div style="margin-top:0.85rem;display:grid;gap:0.65rem">' +
+                group.items
+                  .map(function (it, idx) {
+                    var d = it.demand;
+                    var reasonLine =
+                      it.status === "검토 중"
+                        ? '<p style="margin:0.25rem 0 0"><strong>공식 사유:</strong> 교수님 검토 대기 중</p>'
+                        : '<p style="margin:0.25rem 0 0"><strong>공식 사유:</strong> ' +
+                          escapeHtml(it.reasonLabel) +
+                          " — " +
+                          escapeHtml(it.reasonText) +
+                          "</p>";
+                    var subLine = it.substituteName
+                      ? '<p class="muted" style="margin:0.2rem 0 0">대체안내: ' +
+                        escapeHtml(it.substituteName) +
+                        "</p>"
+                      : "";
+                    return (
+                      '<div class="card-soft" style="padding:0.75rem 0.9rem">' +
+                      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;flex-wrap:wrap">' +
+                      "<div>" +
+                      "<strong>" +
+                      (idx + 1) +
+                      ". " +
+                      escapeHtml(d.subject) +
+                      "</strong>" +
+                      '<p class="muted" style="margin:0.15rem 0 0">' +
+                      escapeHtml(formatAuthorLabel(d)) +
+                      " · " +
+                      escapeHtml(d.grade) +
+                      "학년 · " +
+                      escapeHtml(d.career) +
+                      "</p>" +
+                      "</div>" +
+                      '<span class="' +
+                      metricsStatusClass(it.status) +
+                      '">' +
+                      escapeHtml(it.status) +
+                      "</span>" +
+                      "</div>" +
+                      '<p style="margin:0.4rem 0 0.25rem"><strong>요청 사유:</strong> ' +
+                      escapeHtml(d.reason) +
+                      "</p>" +
+                      reasonLine +
+                      subLine +
+                      "</div>"
+                    );
+                  })
+                  .join("") +
+                "</div>";
+            }
+
+            return (
+              '<article class="result-card" data-admin-metrics-cluster="' +
+              escapeHtml(group.clusterId) +
+              '">' +
+              '<header class="btn-toggle-admin-metrics-cluster" data-toggle-admin-metrics-cluster="' +
+              escapeHtml(group.clusterId) +
+              '" style="cursor:pointer">' +
+              "<div><h3>" +
+              escapeHtml(group.clusterName) +
+              '</h3><p class="muted">' +
+              escapeHtml(sampleSubjects.join(", ") || "-") +
+              " · " +
+              group.items.length +
+              "건 · " +
+              (isOpen ? "클릭하여 접기" : "클릭하여 세부 항목 및 결정 내용 보기") +
+              "</p></div>" +
+              '<span class="' +
+              summaryBadgeClass +
+              '">' +
+              escapeHtml(summaryStatus) +
+              "</span>" +
+              "</header>" +
+              detailsHtml +
+              "</article>"
+            );
+          })
+          .join("");
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      /* 욕설·비속어·인신공격 표현만 모았습니다.
+         학과·수업 단어(행정, 개설, 미반영, 어려움, 부족, 불편)는 넣지 않습니다.
+         단어를 추가하거나 빼려면 이 배열만 수정하면 됩니다. */
+      var ABUSE_WORDS = [
+        "씨발",
+        "시발",
+        "씨팔",
+        "시팔",
+        "병신",
+        "븅신",
+        "지랄",
+        "좆",
+        "존나",
+        "개새끼",
+        "개색끼",
+        "미친놈",
+        "미친년",
+        "닥쳐",
+        "꺼져",
+        "니애미",
+        "니애비",
+        "ㅅㅂ",
+        "ㅆㅂ",
+        "ㅂㅅ",
+        "fuck",
+        "shit",
+        "bitch",
+        "asshole"
+      ];
+
+      /* 금칙어를 포함하지만 정상적인 말. 비교 전에 먼저 걷어 냅니다. */
+      var ABUSE_SAFE_PHRASES = ["시발점"];
+
+      /* 공백과 . * _ - 를 지우고 소문자로 맞춥니다. */
+      function normalizeAbuseText(text) {
+        return String(text || "")
+          .toLowerCase()
+          .replace(/[\s.*_-]/g, "");
+      }
+
+      /* 띄어쓰기나 기호로 가린 욕설·비방도 금칙어 포함 여부로 찾습니다. */
+      function hasAbusiveText(text) {
+        var normalized = normalizeAbuseText(text);
+        if (!normalized) return false;
+        ABUSE_SAFE_PHRASES.forEach(function (phrase) {
+          normalized = normalized.split(normalizeAbuseText(phrase)).join("");
+        });
+        if (!normalized) return false;
+        for (var i = 0; i < ABUSE_WORDS.length; i++) {
+          var word = normalizeAbuseText(ABUSE_WORDS[i]);
+          if (word && normalized.indexOf(word) !== -1) return true;
+        }
+        return false;
+      }
+
+      /* 사유가 너무 짧거나, 같은 글자·자음·모음이 반복되거나, 금칙어가 있으면 의심 글입니다. */
+      function suspicionNotes(reason) {
+        var text = String(reason || "").trim();
+        var notes = [];
+        if (text.length < 5) notes.push("사유가 너무 짧음");
+        if (/(.)\1\1/.test(text)) notes.push("같은 글자 반복");
+        if (/[ㄱ-ㅎㅏ-ㅣ]{2,}/.test(text)) notes.push("자음·모음 반복");
+        if (hasAbusiveText(text)) notes.push("욕설·비방 의심");
+        return notes;
+      }
+
+      /* 수요는 사유 검사에 더해, 희망 과목에 욕설·비방이 있을 때도 표시합니다. */
+      function demandSuspicionNotes(demand) {
+        var notes = suspicionNotes(demand && demand.reason);
+        var subjectHit = hasAbusiveText(demand && demand.subject);
+        if (subjectHit && notes.indexOf("욕설·비방 의심") === -1) {
+          notes.push("욕설·비방 의심");
+        }
+        return notes;
+      }
+
+      function renderAdminDemands(state) {
+        var keyword = document.getElementById("demand-search").value.trim().toLowerCase();
+        var onlySuspect = document.getElementById("demand-suspect").checked;
+        var list = (state.demands || []).filter(function (demand) {
+          var blob = String(demand.subject || "") + " " + String(demand.reason || "");
+          if (keyword && blob.toLowerCase().indexOf(keyword) === -1) return false;
+          if (onlySuspect && demandSuspicionNotes(demand).length === 0) return false;
+          return true;
+        });
+
+        document.getElementById("demand-visible").textContent = String(list.length);
+        var body = document.getElementById("demand-body");
+        if (!list.length) {
+          var message =
+            keyword || onlySuspect
+              ? "조건에 맞는 수요가 없습니다"
+              : "등록된 수요가 없습니다";
+          body.innerHTML =
+            '<tr><td class="empty" colspan="8">' + message + "</td></tr>";
+          return;
+        }
+
+        var moveOptions = getClusterMoveOptions(state.demands);
+        body.innerHTML = list
+          .map(function (demand) {
+            var notes = demandSuspicionNotes(demand);
+            var cancelBadge = demand.cancelled
+              ? ' <span class="badge sub">취소됨</span>'
+              : "";
+            var badge = notes.length
+              ? ' <span class="badge reject">' + escapeHtml(notes.join(", ")) + "</span>"
+              : "";
+            var currentCid = assignClusterId(demand);
+            var optionsHtml = moveOptions
+              .map(function (opt) {
+                var selected = opt.id === currentCid ? " selected" : "";
+                return (
+                  '<option value="' +
+                  escapeHtml(opt.id) +
+                  '"' +
+                  selected +
+                  ">" +
+                  escapeHtml(opt.name) +
+                  "</option>"
+                );
+              })
+              .join("");
+            return (
+              "<tr" +
+              (notes.length ? ' class="suspect"' : "") +
+              ">" +
+              "<td>" +
+              escapeHtml(demand.id) +
+              cancelBadge +
+              badge +
+              "</td>" +
+              "<td>" +
+              escapeHtml(demand.grade) +
+              "학년</td>" +
+              "<td>" +
+              escapeHtml(demand.career) +
+              "</td>" +
+              "<td>" +
+              escapeHtml(demand.subject) +
+              "</td>" +
+              "<td>" +
+              escapeHtml(demand.reason) +
+              "</td>" +
+              "<td>" +
+              '<div class="move-cluster-row" style="margin-top:0">' +
+              '<select class="move-cluster-select" data-move-select="' +
+              escapeHtml(demand.id) +
+              '" aria-label="군집 선택">' +
+              optionsHtml +
+              "</select>" +
+              '<button type="button" class="btn btn-ghost btn-sm" data-move-demand-id="' +
+              escapeHtml(demand.id) +
+              '">이동</button>' +
+              "</div>" +
+              "</td>" +
+              "<td>" +
+              escapeHtml(formatAuthorLabel(demand)) +
+              "</td>" +
+              '<td><button type="button" class="btn btn-danger" data-demand-id="' +
+              escapeHtml(demand.id) +
+              '">삭제</button></td>' +
+              "</tr>"
+            );
+          })
+          .join("");
+      }
+
+      function renderAdminExtraOpinions(state) {
+        var onlySuspect = document.getElementById("extra-suspect").checked;
+        var all = (state.extraOpinions || [])
+          .slice()
+          .sort(function (a, b) {
+            return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+          });
+        var list = all.filter(function (opinion) {
+          if (onlySuspect && suspicionNotes(opinion.content).length === 0) return false;
+          return true;
+        });
+
+        document.getElementById("extra-visible").textContent = String(list.length);
+        var body = document.getElementById("extra-body");
+        if (!list.length) {
+          var message = onlySuspect
+            ? "조건에 맞는 추가 의견이 없습니다"
+            : "등록된 추가 의견이 없습니다";
+          body.innerHTML =
+            '<tr><td class="empty" colspan="6">' + message + "</td></tr>";
+          return;
+        }
+
+        body.innerHTML = list
+          .map(function (opinion) {
+            var notes = suspicionNotes(opinion.content);
+            var badge = notes.length
+              ? ' <span class="badge reject">' + escapeHtml(notes.join(", ")) + "</span>"
+              : "";
+            var meta = getClusterMeta(opinion.clusterId);
+            var clusterName = meta && meta.name ? meta.name : opinion.clusterId || "-";
+            var confirmBadge = opinion.professorConfirmed
+              ? '<span class="badge ok">확인</span>'
+              : '<span class="badge pending">미확인</span>';
+            return (
+              "<tr" +
+              (notes.length ? ' class="suspect"' : "") +
+              ">" +
+              "<td>" +
+              escapeHtml(formatAuthorLabel(opinion)) +
+              badge +
+              "</td>" +
+              "<td>" +
+              escapeHtml(clusterName) +
+              "</td>" +
+              "<td>" +
+              escapeHtml(opinion.content) +
+              "</td>" +
+              "<td>" +
+              confirmBadge +
+              "</td>" +
+              "<td>" +
+              escapeHtml(formatCreatedAt(opinion.createdAt)) +
+              "</td>" +
+              '<td><button type="button" class="btn btn-danger" data-extra-id="' +
+              escapeHtml(opinion.id) +
+              '">삭제</button></td>' +
+              "</tr>"
+            );
+          })
+          .join("");
+      }
+
+      function showAdminState(state) {
+        adminState = state;
+        updateAdminChrome(state);
+        renderAdminDemands(state);
+        renderAdminExtraOpinions(state);
+        renderAdminMetrics(state);
+      }
+
+      function deleteDemand(id) {
+        var message =
+          "해당 수요(" + id + ")를 삭제할까요? 학생·교수 화면에도 반영됩니다.";
+        if (!confirm(message)) {
+          setAdminStatus("삭제를 취소했습니다. 수요는 그대로입니다.");
+          return;
+        }
+
+        var state = loadState();
+        var removed = false;
+        state.demands = (state.demands || []).filter(function (demand) {
+          if (!removed && demand.id === id) {
+            removed = true;
+            return false;
+          }
+          return true;
+        });
+        if (!removed) {
+          showAdminState(state);
+          setAdminStatus("이미 없는 수요입니다. 목록을 다시 불러왔습니다.", true);
+          return;
+        }
+        saveState(state, "ADMIN-assistant");
+        showAdminState(loadState());
+        setAdminStatus(id + " 수요를 삭제했습니다. 학생·교수 화면에도 반영됩니다.");
+      }
+
+      function deleteExtraOpinion(id) {
+        var message =
+          "해당 추가 의견(" + id + ")을 삭제할까요? 학생·교수 화면에도 반영됩니다.";
+        if (!confirm(message)) {
+          setAdminStatus("삭제를 취소했습니다. 추가 의견은 그대로입니다.");
+          return;
+        }
+
+        var state = loadState();
+        var removed = false;
+        state.extraOpinions = (state.extraOpinions || []).filter(function (opinion) {
+          if (!removed && opinion.id === id) {
+            removed = true;
+            return false;
+          }
+          return true;
+        });
+        if (!removed) {
+          showAdminState(state);
+          setAdminStatus("이미 없는 추가 의견입니다. 목록을 다시 불러왔습니다.", true);
+          return;
+        }
+        saveState(state, "ADMIN-assistant");
+        showAdminState(loadState());
+        setAdminStatus(id + " 추가 의견을 삭제했습니다. 학생·교수 화면에도 반영됩니다.");
+      }
+
+      document.addEventListener("DOMContentLoaded", function () {
+        var session = requireAuth("ADMIN");
+        if (!session) return;
+
+        document.querySelectorAll(".tab-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            switchAdminTab(btn.dataset.tab);
+          });
+        });
+
+        document.getElementById("hub-logout").onclick = function () {
+          clearSession();
+          location.href = "login.html";
+        };
+
+        document.getElementById("hub-refresh").onclick = function () {
+          showAdminState(loadState());
+          setAdminStatus("최신 공유 데이터를 불러왔습니다.");
+        };
+
+        document.getElementById("hub-reset").onclick = function () {
+          if (!confirm("공유 가상 데이터를 초기화할까요?")) {
+            setAdminStatus("초기화를 취소했습니다. 데이터는 그대로입니다.");
+            return;
+          }
+          showAdminState(resetState("ADMIN-assistant"));
+          setAdminStatus("공유 데이터가 처음 상태로 되돌아갔습니다.");
+        };
+
+        document.getElementById("hub-clear-all").onclick = function () {
+          if (
+            !confirm(
+              "모든 수요·결정·추가 의견을 완전히 비울까요?\n(현황·이행률의 이전 누적 건수와 비율은 그대로 유지되며 학생·교수 화면에도 반영됩니다)"
+            )
+          ) {
+            setAdminStatus("완전 초기화를 취소했습니다. 데이터는 그대로입니다.");
+            return;
+          }
+          /* 현재 유효 수요의 이행률 수치를 archivedMetrics에 누적 합산한 뒤 목록만 비웁니다. */
+          var current = loadState();
+          var prevArchived = current.archivedMetrics || {
+            total: 0,
+            reviewed: 0,
+            improved: 0,
+          };
+          var curDemands = getActiveDemands(current.demands);
+          var curReviewed = 0;
+          var curImproved = 0;
+          curDemands.forEach(function (d) {
+            var dec = findDecisionForDemand(current.decisions || [], d);
+            if (!dec) return;
+            var st = normalizeStatus(dec.status);
+            curReviewed += 1;
+            if (st === DECISION_STATUS.OPEN || st === DECISION_STATUS.REVISE) {
+              curImproved += 1;
+            }
+          });
+          var nextArchived = {
+            total: (Number(prevArchived.total) || 0) + curDemands.length,
+            reviewed: (Number(prevArchived.reviewed) || 0) + curReviewed,
+            improved: (Number(prevArchived.improved) || 0) + curImproved,
+          };
+
+          var emptyState = {
+            demands: [],
+            decisions: [],
+            feedbacks: [],
+            feedbackSeq: 0,
+            extraOpinions: [],
+            extraOpinionSeq: 0,
+            demandSeq: 0,
+            decisionSeq: 0,
+            archivedMetrics: nextArchived,
+          };
+          saveState(emptyState, "ADMIN-assistant");
+          showAdminState(loadState());
+          setAdminStatus(
+            "수요·결정·추가 의견을 모두 비웠습니다. 이전 현황·이행률 누적(" +
+              nextArchived.total +
+              "건)은 유지됩니다."
+          );
+        };
+
+        document.getElementById("hub-backup").onclick = function () {
+          var current = loadState();
+          var json = JSON.stringify(current, null, 2);
+          var filename = "pa-backup-" + formatBackupTimestamp(new Date()) + ".json";
+          var blob = new Blob([json], { type: "application/json;charset=utf-8" });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () {
+            URL.revokeObjectURL(url);
+          }, 500);
+          setAdminStatus("데이터 백업 파일(" + filename + ")을 다운로드했습니다.");
+        };
+
+        var restoreFileInput = document.getElementById("hub-restore-file");
+        document.getElementById("hub-restore").onclick = function () {
+          if (!restoreFileInput) return;
+          restoreFileInput.value = "";
+          restoreFileInput.click();
+        };
+        if (restoreFileInput) {
+          restoreFileInput.addEventListener("change", function (event) {
+            var file = event.target.files && event.target.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function () {
+              try {
+                var parsed = JSON.parse(String(reader.result || ""));
+                if (
+                  !parsed ||
+                  !Array.isArray(parsed.demands) ||
+                  !Array.isArray(parsed.decisions)
+                ) {
+                  throw new Error("invalid");
+                }
+                var restored = migrateState(parsed);
+                saveState(restored, "ADMIN-restore");
+                showAdminState(loadState());
+                setAdminStatus(
+                  "백업 파일(" +
+                    file.name +
+                    ")을 복원했습니다. 학생·교수 화면에도 반영됩니다."
+                );
+              } catch (err) {
+                setAdminStatus(
+                  "올바른 백업 JSON 파일이 아닙니다. 복원에 실패했습니다.",
+                  true
+                );
+              }
+            };
+            reader.readAsText(file, "utf-8");
+          });
+        }
+
+        document.getElementById("demand-search").addEventListener("input", function () {
+          renderAdminDemands(adminState || loadState());
+        });
+        document.getElementById("demand-suspect").addEventListener("change", function () {
+          renderAdminDemands(adminState || loadState());
+        });
+        document.getElementById("demand-filter-reset").onclick = function () {
+          document.getElementById("demand-search").value = "";
+          document.getElementById("demand-suspect").checked = false;
+          renderAdminDemands(adminState || loadState());
+          setAdminStatus("검색 조건을 초기화했습니다.");
+        };
+        document.getElementById("demand-table").addEventListener("click", function (event) {
+          var moveBtn = event.target.closest("button[data-move-demand-id]");
+          if (moveBtn) {
+            var demandId = moveBtn.getAttribute("data-move-demand-id");
+            var row = moveBtn.closest(".move-cluster-row");
+            var select = row ? row.querySelector("select.move-cluster-select") : null;
+            if (!select) return;
+            var currentState = loadState();
+            var result = moveDemandCluster(
+              currentState,
+              demandId,
+              select.value,
+              "ADMIN-assistant"
+            );
+            showAdminState(loadState());
+            if (result.ok) {
+              setAdminStatus("");
+              showClusterMoveNotice();
+            } else {
+              setAdminStatus(result.message, true);
+            }
+            return;
+          }
+          var button = event.target.closest("button[data-demand-id]");
+          if (!button) return;
+          deleteDemand(button.getAttribute("data-demand-id"));
+        });
+        document.getElementById("extra-suspect").addEventListener("change", function () {
+          renderAdminExtraOpinions(adminState || loadState());
+        });
+        document.getElementById("extra-table").addEventListener("click", function (event) {
+          var button = event.target.closest("button[data-extra-id]");
+          if (!button) return;
+          deleteExtraOpinion(button.getAttribute("data-extra-id"));
+        });
+        document.getElementById("metrics-result-filter").addEventListener("change", function () {
+          renderAdminMetricsResults(adminState || loadState(), null);
+        });
+        document.getElementById("metrics-result-cards").addEventListener("click", function (event) {
+          var header = event.target.closest(".btn-toggle-admin-metrics-cluster");
+          if (!header) return;
+          var cid = header.getAttribute("data-toggle-admin-metrics-cluster");
+          var nextCid = renderAdminMetricsResults._openClusterId === cid ? null : cid;
+          renderAdminMetricsResults(adminState || loadState(), nextCid);
+        });
+
+        /* 학생·교수 화면에서 저장하면 이 화면도 다시 읽습니다. */
+        subscribeSharedState(function (nextState) {
+          showAdminState(nextState);
+        });
+
+        showAdminState(loadState());
+      });
+    </script>
+  </body>
+</html>

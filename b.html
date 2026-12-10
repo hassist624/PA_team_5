@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>교수화면 · 분석·결정·환류</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero site-b">
+        <p class="eyebrow">교수화면</p>
+        <h1>재학생 진로·수강 수요 분석 및 교과목 추천</h1>
+        <p>
+          행정학과 재학생의 희망 진로와 수강 수요 데이터를 바탕으로, 신규 강의
+          개설 및 교육과정 개편에 참고할 수 있는 수요 분석 결과와 추천 교과목을
+          한눈에 제공합니다.
+        </p>
+        <div class="meta-row">
+          <span class="chip site-pill b">교수화면</span>
+          <span class="chip">수요 <strong id="demand-count">0</strong>건</span>
+          <span class="chip"
+            >검토·공개 <strong id="completion-rate">0</strong>%</span
+          >
+          <button type="button" class="btn btn-ghost" id="btn-refresh">
+            새로고침
+          </button>
+          <button type="button" class="btn btn-ghost" id="btn-reset">
+            데이터 초기화
+          </button>
+          <a class="btn btn-ghost" id="link-admin" href="index.html" hidden
+            >관리자화면</a
+          >
+          <button type="button" class="btn btn-ghost" id="btn-logout">
+            로그아웃
+          </button>
+        </div>
+      </header>
+
+      <nav class="tabs" aria-label="교수 화면">
+        <button type="button" class="tab-btn active" data-tab="analysis">
+          분석·결정
+        </button>
+        <button type="button" class="tab-btn" data-tab="decisions">
+          결정내용·수정
+        </button>
+        <button type="button" class="tab-btn" data-tab="metrics">
+          현황·이행률
+        </button>
+        <button type="button" class="tab-btn" data-tab="extra">
+          추가 의견함
+          <span class="tab-badge" id="extra-badge" hidden>0</span>
+        </button>
+      </nav>
+
+      <section class="panel active" id="panel-analysis">
+        <h2>재학생 수요 분석 결과 및 추천 교과목</h2>
+        <p class="lead">
+          교과목 개편 여부 결정 저장 시 학생화면에 공개됩니다.
+        </p>
+
+        <h3 class="section-title">수요 군집 차트</h3>
+        <p class="muted" style="margin-top: -0.35rem">
+          TOP 5는 막대그래프, 6위 이하는 옆 목록에 과목명으로 표시됩니다. 항목을
+          클릭하면 학년 비율(원형그래프)과 신청 사유를 볼 수 있습니다.
+        </p>
+        <div class="cluster-chart-layout">
+          <div class="cluster-chart-main card-soft">
+            <h4 class="chart-subtitle">TOP 5 수요 군집</h4>
+            <div id="cluster-bars" class="bar-chart" role="list"></div>
+          </div>
+          <div class="cluster-chart-side card-soft">
+            <h4 class="chart-subtitle">6위 이하 · 작성 과목</h4>
+            <ul id="cluster-rest" class="rest-list"></ul>
+          </div>
+        </div>
+        <div id="cluster-detail" class="cluster-detail card-soft" hidden>
+          <div class="cluster-detail-head">
+            <h4 id="detail-title">군집 상세</h4>
+            <button type="button" class="btn btn-ghost" id="btn-close-detail">
+              닫기
+            </button>
+          </div>
+          <div class="cluster-detail-body">
+            <div>
+              <p class="chart-subtitle">신청 학년 비율</p>
+              <div id="detail-pie" class="pie-wrap"></div>
+              <ul id="detail-pie-legend" class="pie-legend"></ul>
+            </div>
+            <div>
+              <p class="chart-subtitle">제출사유</p>
+              <ul id="detail-reasons" class="reason-list"></ul>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="section-title">교과목 추천 목록</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>군집</th>
+                <th>매칭 유형</th>
+                <th>현행(가천대 행정학과)</th>
+                <th>추천 과목명</th>
+              </tr>
+            </thead>
+            <tbody id="match-tbody"></tbody>
+          </table>
+        </div>
+
+        <h3 class="section-title">개편 결정 및 사유 작성</h3>
+        <form id="decision-form" class="card-soft" novalidate>
+          <div class="grid-2">
+            <div>
+              <div class="field">
+                <label for="dec-cluster">대상 군집</label>
+                <select id="dec-cluster"></select>
+                <p class="muted" style="margin: 0.35rem 0 0">
+                  수요가 추가로 집계되면 새 군집·사례가 이 목록에 자동으로
+                  나타납니다.
+                </p>
+              </div>
+              <div id="dec-demands-wrap" class="dec-demand-box" hidden>
+                <div class="dec-demand-toolbar">
+                  <strong id="dec-demands-summary">적용 대상 수요 선택</strong>
+                  <div class="actions">
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      id="btn-dec-select-all"
+                    >
+                      전체 선택
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      id="btn-dec-clear-all"
+                    >
+                      전체 해제
+                    </button>
+                  </div>
+                </div>
+                <p id="dec-demands-hint" class="muted" style="margin: 0 0 0.5rem">
+                  아무것도 선택하지 않거나 전체를 선택하면 군집 내 미처리 수요
+                  전체에 적용됩니다.
+                </p>
+                <div id="dec-demands-list" class="dec-demand-list"></div>
+              </div>
+              <div class="field">
+                <label for="dec-status">결정 상태</label>
+                <select id="dec-status"></select>
+              </div>
+              <div class="field">
+                <label for="dec-reason-code">사유 코드</label>
+                <select id="dec-reason-code"></select>
+              </div>
+            </div>
+            <div>
+              <div class="field">
+                <label for="dec-substitute">안내할 대체 수강 과목 (선택)</label>
+                <select id="dec-substitute"></select>
+              </div>
+              <div class="field">
+                <label for="dec-reason-text">사유 문구</label>
+                <textarea
+                  id="dec-reason-text"
+                  placeholder="학생에게 공개될 공식 사유 (5자 이상)"
+                ></textarea>
+              </div>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn btn-primary">
+              결정 저장 · 학생화면에 공개
+            </button>
+          </div>
+          <p class="form-msg" id="dec-save-msg"></p>
+        </form>
+      </section>
+
+      <section class="panel" id="panel-decisions">
+        <h2>결정내용·수정</h2>
+        <p class="lead">
+          군집을 클릭하면 속한 세부 수요 항목과 저장된 결정 내용을 확인하고
+          수정할 수 있습니다. 수정 저장 시 학생화면과 관리자화면에도 즉시
+          반영됩니다.
+        </p>
+        <div id="decisions-history-list" class="result-cards"></div>
+      </section>
+
+      <section class="panel" id="panel-metrics">
+        <h2>현황·이행률</h2>
+        <p class="lead">
+          접수된 학생 수요가 학과에서 실제로 검토·공개 및 개선 조치된 비율을
+          확인할 수 있습니다. 검토 현황을 점검하고, 미처리 건에 대한 개설·개편
+          결정을 진행해 주세요.
+        </p>
+        <div id="metrics-board" class="metrics-grid"></div>
+        <p class="kpi-note">
+          의견검토 및 결과공개율: 접수된 수요 중 교수 검토 및 결과 공개가 완료된
+          비율 · 개선 조치율: 실제 개설·개편으로 이어진 비율
+        </p>
+        <div class="toolbar" style="margin-top: 1.25rem">
+          <div class="field">
+            <label for="metrics-result-filter">상태 필터</label>
+            <select id="metrics-result-filter">
+              <option value="ALL">전체</option>
+              <option value="PENDING">검토 중</option>
+              <option value="개설">개설</option>
+              <option value="개편">개편</option>
+              <option value="미반영">미반영</option>
+            </select>
+          </div>
+        </div>
+        <div id="metrics-result-cards" class="result-cards"></div>
+      </section>
+
+      <section class="panel" id="panel-extra">
+        <h2>추가 의견함</h2>
+        <p class="lead">
+          미반영(반려) 처리된 신청에 대해 학생들이 제안한 대안 및 추가
+          의견입니다. 의견을 확인 처리하면 학생화면에도 「확인」 상태가
+          반영되며, 필요한 경우 피드백을 함께 남길 수 있습니다.
+        </p>
+        <div id="extra-board" class="result-cards"></div>
+      </section>
+    </div>
+
+    <div class="move-notice" id="cluster-move-notice" role="status" aria-live="polite" hidden>
+      군집 이동이 완료되었습니다.
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="js/data.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/storage.js"></script>
+    <script src="js/cluster.js"></script>
+    <script src="js/demand.js"></script>
+    <script src="js/dashboard.js"></script>
+    <script src="js/extra-opinion.js"></script>
+    <script src="js/b-app.js"></script>
+  </body>
+</html>

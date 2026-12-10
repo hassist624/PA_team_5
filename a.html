@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>학생화면 · 신청·결과 현황</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <style>
+      /* 학생화면 전용 — 현황·이행률 (공통 style.css 미수정) */
+      .kpi-board {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.85rem;
+        margin: 0 0 1rem;
+      }
+      @media (max-width: 520px) {
+        .kpi-board {
+          grid-template-columns: 1fr;
+        }
+      }
+      .kpi-card {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 1rem 1.05rem 0.95rem;
+        background: linear-gradient(180deg, #fff, #f5fafb);
+        min-height: 148px;
+      }
+      .kpi-card .kpi-label {
+        margin: 0;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--muted);
+        letter-spacing: -0.01em;
+      }
+      .kpi-card .kpi-value {
+        margin: 0.35rem 0 0.15rem;
+        font-size: 1.85rem;
+        font-weight: 800;
+        color: var(--brand);
+        line-height: 1.1;
+      }
+      .kpi-card .kpi-meta {
+        margin: 0;
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      .kpi-bar {
+        margin-top: 0.7rem;
+        height: 8px;
+        border-radius: 999px;
+        background: #e8eef2;
+        overflow: hidden;
+      }
+      .kpi-bar > span {
+        display: block;
+        height: 100%;
+        width: 0;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--brand), var(--accent));
+        transition: width 0.35s ease;
+      }
+      .kpi-note {
+        margin: -0.35rem 0 1rem;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      .reconsider-form {
+        margin-top: 0.85rem;
+      }
+      .reconsider-form .field {
+        margin-top: 0.55rem;
+      }
+      .reconsider-done {
+        margin-top: 0.75rem;
+      }
+      .reconsider-done-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+      }
+      .read-badge {
+        flex-shrink: 0;
+      }
+      .detail-list {
+        margin: 0.75rem 0 0;
+        padding: 0.7rem 0.85rem;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #f7fafb;
+        display: grid;
+        gap: 0.55rem;
+      }
+      .detail-row {
+        display: grid;
+        grid-template-columns: 5.2rem 1fr;
+        gap: 0.55rem;
+        align-items: start;
+      }
+      .detail-row .detail-label {
+        margin: 0;
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: var(--muted);
+        letter-spacing: -0.01em;
+      }
+      .detail-row .detail-body {
+        margin: 0;
+        font-size: 0.92rem;
+        color: var(--ink);
+        line-height: 1.45;
+        word-break: keep-all;
+      }
+      .detail-row .detail-body .detail-sub {
+        display: block;
+        margin-top: 0.2rem;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      @media (max-width: 520px) {
+        .detail-row {
+          grid-template-columns: 1fr;
+          gap: 0.15rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero site-a">
+        <p class="eyebrow">학생화면</p>
+        <h1>개설 희망 교과목 신청 · 결과 현황</h1>
+        <p>
+          희망 진로와 관련하여 학과에 개설되길 바라는 전공 교과목이나
+          보완되었으면 하는 강의 주제를 입력해 주세요. 응답 내용은 교수님께
+          전달되어 향후 교육과정 개편 및 신규 강의 개설 검토에 활용됩니다.
+        </p>
+        <div class="meta-row">
+          <span class="chip site-pill">학생화면</span>
+          <span class="chip">접수 <strong id="demand-count">0</strong>건</span>
+          <span class="chip"
+            >내 신청 <strong id="my-demand-count">0</strong>건</span
+          >
+          <span class="chip"
+            >검토·공개 <strong id="completion-rate">0</strong>%</span
+          >
+          <button type="button" class="btn btn-ghost" id="btn-refresh">
+            새로고침
+          </button>
+          <a class="btn btn-ghost" id="link-admin" href="index.html" hidden
+            >관리자화면</a
+          >
+          <button type="button" class="btn btn-ghost" id="btn-logout">
+            로그아웃
+          </button>
+        </div>
+      </header>
+
+      <nav class="tabs" aria-label="학생 화면">
+        <button type="button" class="tab-btn active" data-tab="input">
+          수요 입력
+        </button>
+        <button type="button" class="tab-btn" data-tab="mine">
+          내 신청 내역
+        </button>
+        <button type="button" class="tab-btn" data-tab="result">
+          현황 · 이행률
+        </button>
+        <button type="button" class="tab-btn" data-tab="inbox">
+          추가 의견함
+        </button>
+      </nav>
+
+      <section class="panel active" id="panel-input">
+        <h2>개설 희망 교과목 신청</h2>
+        <p class="lead">
+          *로그인한 계정(학번·이름)으로 접수되며, 교수·관리자 화면에서 작성자를
+          확인할 수 있습니다.<br />
+          *동일한 계정으로 동일한 내용은 중복으로 제출할 수 없습니다.<br />
+          *신청 상태(대기·승인·반려·취소)는 「내 신청 내역」에서 확인할 수
+          있으며, 대기 중인 건은 바로 취소할 수 있습니다.
+        </p>
+        <form id="demand-form" class="card-soft" novalidate>
+            <div class="field">
+              <label for="field-grade">학년</label>
+              <select id="field-grade" name="grade">
+                <option value="">선택</option>
+                <option value="1">1학년</option>
+                <option value="2">2학년</option>
+                <option value="3">3학년</option>
+                <option value="4">4학년</option>
+              </select>
+              <div class="field-error" id="err-grade"></div>
+            </div>
+            <div class="field">
+              <label for="field-career">희망 진로</label>
+              <select id="field-career" name="career"></select>
+              <div class="field-error" id="err-career"></div>
+            </div>
+            <div class="field">
+              <label for="field-subject">희망 분야·과목명</label>
+              <input
+                id="field-subject"
+                name="subject"
+                type="text"
+                placeholder="예: 행정법 심화, AI 데이터 실무"
+                autocomplete="off"
+              />
+              <div class="field-error" id="err-subject"></div>
+            </div>
+            <div class="field">
+              <label for="field-reason">요청 사유</label>
+              <textarea
+                id="field-reason"
+                name="reason"
+                placeholder="왜 개설·개편이 필요한지 (5자 이상)"
+              ></textarea>
+              <div class="field-error" id="err-reason"></div>
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn btn-primary">신청 제출</button>
+            </div>
+            <p class="form-msg ok" id="submit-result"></p>
+          </form>
+      </section>
+
+      <section class="panel" id="panel-mine">
+        <h2>내 교과목 신청 내역</h2>
+        <p class="lead">
+          개설 신청한 교과목의 대기(검토 전) · 승인(개설·개편) · 반려(미반영) ·
+          취소(본인 철회) 상태를 확인할 수 있습니다. 대기 상태에서는 이 화면에서
+          바로 취소할 수 있습니다.
+        </p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="mine-filter">상태 필터</label>
+            <select id="mine-filter">
+              <option value="ALL">전체</option>
+              <option value="대기">대기</option>
+              <option value="승인">승인</option>
+              <option value="반려">반려</option>
+              <option value="취소">취소</option>
+            </select>
+          </div>
+          <span class="chip"
+            >내 신청 <strong id="mine-count">0</strong>건</span
+          >
+        </div>
+        <div id="mine-cards" class="result-cards"></div>
+      </section>
+
+      <section class="panel" id="panel-result">
+        <h2>현황 · 이행률</h2>
+        <p class="lead">
+          접수된 의견이 실제로 검토·공개 및 개선 조치된 비율을 확인할 수
+          있습니다. 미반영된 신청에 대한 대안은 「추가 의견함」 탭에서 제안할 수
+          있습니다.
+        </p>
+
+        <div class="kpi-board" id="kpi-board" aria-label="현황·이행률">
+          <article class="kpi-card">
+            <p class="kpi-label">의견검토 및 결과공개율</p>
+            <p class="kpi-value" id="kpi-review-value">0%</p>
+            <p class="kpi-meta" id="kpi-review-meta">0 / 0건</p>
+            <div class="kpi-bar"><span id="kpi-review-bar"></span></div>
+          </article>
+          <article class="kpi-card">
+            <p class="kpi-label">개선 조치율</p>
+            <p class="kpi-value" id="kpi-improve-value">0%</p>
+            <p class="kpi-meta" id="kpi-improve-meta">0 / 0건</p>
+            <div class="kpi-bar"><span id="kpi-improve-bar"></span></div>
+          </article>
+        </div>
+        <p class="kpi-note">
+          의견검토 및 결과공개율: 접수된 수요 중 교수 검토 및 결과 공개가 완료된
+          비율 · 개선 조치율: 실제 개설·개편으로 이어진 비율
+        </p>
+
+        <div class="toolbar">
+          <div class="field">
+            <label for="result-filter">상태 필터</label>
+            <select id="result-filter">
+              <option value="ALL">전체</option>
+              <option value="PENDING">검토 중</option>
+              <option value="개설">개설</option>
+              <option value="개편">개편</option>
+              <option value="미반영">미반영</option>
+            </select>
+          </div>
+        </div>
+        <div id="result-cards" class="result-cards"></div>
+      </section>
+
+      <section class="panel" id="panel-inbox">
+        <h2>추가 의견함</h2>
+        <p class="lead">
+          미반영(반려)된 <strong>본인 신청</strong>에 대해, 개설이 어렵다면
+          특강·기존 과목 보강·연계 수강 등 <strong>다른 방안</strong>을 제안하는
+          추가 의견을 제출할 수 있습니다. 제출한 의견은 이 탭에서 다시 확인하고,
+          교수님이 확인하면 <strong>읽음</strong>으로 표시됩니다.
+        </p>
+        <div class="toolbar">
+          <span class="chip"
+            >대상 <strong id="inbox-count">0</strong>건</span
+          >
+          <span class="chip" id="inbox-summary">제출 0건 · 읽음 0건</span>
+        </div>
+        <div id="inbox-cards" class="result-cards"></div>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="js/data.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/storage.js"></script>
+    <script src="js/cluster.js"></script>
+    <script src="js/demand.js"></script>
+    <script src="js/dashboard.js"></script>
+    <script src="js/feedback.js"></script>
+    <script src="js/extra-opinion.js"></script>
+    <script src="js/a-app.js"></script>
+  </body>
+</html>
