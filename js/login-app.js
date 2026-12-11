@@ -20,19 +20,28 @@ function clearErrors() {
 }
 
 function bindLoginForm() {
-  $("btn-reveal-pw").addEventListener("click", function () {
-    var id = $("school-id").value;
-    var pw = $("school-pw").value;
-    var box = $("reveal-box");
-    box.hidden = false;
-    box.textContent =
-      "입력 확인 — 아이디: 「" +
-      (id || "(비어 있음)") +
-      "」 / 비밀번호: 「" +
-      (pw || "(비어 있음)") +
-      "」";
-    showToast("입력한 아이디·비밀번호를 아래에 표시했습니다");
-  });
+  var toggleBtn = $("btn-toggle-pw");
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", function () {
+      var pwInput = $("school-pw");
+      var eyeOpen = $("icon-eye-open");
+      var eyeClosed = $("icon-eye-closed");
+      if (!pwInput) return;
+      var showing = pwInput.type === "text";
+      pwInput.type = showing ? "password" : "text";
+      toggleBtn.setAttribute("aria-pressed", String(!showing));
+      toggleBtn.setAttribute(
+        "aria-label",
+        showing ? "비밀번호 보기" : "비밀번호 숨기기"
+      );
+      toggleBtn.setAttribute(
+        "title",
+        showing ? "비밀번호 보기" : "비밀번호 숨기기"
+      );
+      if (eyeOpen) eyeOpen.hidden = !showing;
+      if (eyeClosed) eyeClosed.hidden = showing;
+    });
+  }
 
   $("login-form").addEventListener("submit", async function (e) {
     e.preventDefault();
@@ -84,16 +93,6 @@ function bindLoginForm() {
   });
 }
 
-document.addEventListener("DOMContentLoaded", async function () {
-  try {
-    var existing = await ensureSession();
-    if (existing && existing.role) {
-      location.replace(defaultHomeForRole(existing.role));
-      return;
-    }
-  } catch (err) {
-    $("login-msg").textContent = formatDbError(err);
-    $("login-msg").className = "form-msg error";
-  }
+document.addEventListener("DOMContentLoaded", function () {
   bindLoginForm();
 });

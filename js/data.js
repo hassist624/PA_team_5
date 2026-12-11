@@ -589,3 +589,79 @@ const SEED_EXTRA_OPINIONS = [
     repliedAt: null,
   },
 ];
+
+/**
+ * 학기 판별 유틸
+ * - 3월 1일 ~ 8월 31일: 해당 연도 1학기 (YYYY-1)
+ * - 9월 1일 ~ 다음 해 2월 말일: 해당 연도 2학기 (YYYY-2, 1~2월은 전년도 2학기)
+ */
+function getSemesterKey(dateInput) {
+  if (!dateInput) return "";
+  var d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(d.getTime())) return "";
+  var year = d.getFullYear();
+  var month = d.getMonth() + 1;
+  if (month >= 3 && month <= 8) return year + "-1";
+  if (month >= 9) return year + "-2";
+  return year - 1 + "-2";
+}
+
+/**
+ * 학기 선택 옵션 자동 생성
+ * - 맨 위 기본 옵션: 전체 학기 (ALL)
+ * - 2026년 1학기(2026-1), 2026년 2학기(2026-2) 기본 포함
+ * - 현재 날짜 기준으로 매년 3월 1일마다 YYYY-1, 매년 9월 1일마다 YYYY-2 자동 추가
+ */
+function getAvailableSemesters(referenceDate) {
+  var list = [
+    { key: "ALL", label: "전체 학기" },
+    { key: "2026-1", label: "2026년 1학기" },
+    { key: "2026-2", label: "2026년 2학기" },
+  ];
+  var seen = { ALL: true, "2026-1": true, "2026-2": true };
+  var now = referenceDate instanceof Date ? referenceDate : new Date();
+  var curYear = now.getFullYear();
+  var curMonth = now.getMonth() + 1;
+
+  function addSemester(year, term) {
+    var key = year + "-" + term;
+    if (seen[key]) return;
+    seen[key] = true;
+    list.push({ key: key, label: year + "년 " + term + "학기" });
+  }
+
+  for (var y = 2027; y <= curYear; y++) {
+    if (y < curYear) {
+      addSemester(y, 1);
+      addSemester(y, 2);
+    } else {
+      if (curMonth >= 3) addSemester(y, 1);
+      if (curMonth >= 9) addSemester(y, 2);
+    }
+  }
+  return list;
+}
+
+function buildSemesterOptionsHtml(selectedKey) {
+  var sel = selectedKey || "ALL";
+  return getAvailableSemesters()
+    .map(function (opt) {
+      return (
+        '<option value="' +
+        opt.key +
+        '"' +
+        (opt.key === sel ? " selected" : "") +
+        ">" +
+        opt.label +
+        "</option>"
+      );
+    })
+    .join("");
+}
+
+function matchesSemester(item, semesterKey) {
+  if (!semesterKey || semesterKey === "ALL") return true;
+  if (!item) return false;
+  var ts = item.createdAt || item.updatedAt;
+  return getSemesterKey(ts) === semesterKey;
+}

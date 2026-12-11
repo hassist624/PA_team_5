@@ -11,9 +11,9 @@ echo " 종료: Control+C"
 echo "========================================"
 # macOS 기본 Python — 추가 설치 없음
 if command -v python3 >/dev/null 2>&1; then
-  open "http://localhost:$PORT/index.html" 2>/dev/null || true
+  open "http://localhost:$PORT/login.html" 2>/dev/null || true
   python3 -m http.server "$PORT"
 else
   echo "python3가 없습니다. 브라우저에서 파일을 직접 열면 A/B 동기화가 안 될 수 있습니다."
-  open "index.html"
+  open "login.html"
 fi

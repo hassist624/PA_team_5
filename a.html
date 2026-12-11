@@ -6,64 +6,7 @@
     <title>학생화면 · 신청·결과 현황</title>
     <link rel="stylesheet" href="css/style.css" />
     <style>
-      /* 학생화면 전용 — 현황·이행률 (공통 style.css 미수정) */
-      .kpi-board {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.85rem;
-        margin: 0 0 1rem;
-      }
-      @media (max-width: 520px) {
-        .kpi-board {
-          grid-template-columns: 1fr;
-        }
-      }
-      .kpi-card {
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        padding: 1rem 1.05rem 0.95rem;
-        background: linear-gradient(180deg, #fff, #f5fafb);
-        min-height: 148px;
-      }
-      .kpi-card .kpi-label {
-        margin: 0;
-        font-size: 0.82rem;
-        font-weight: 700;
-        color: var(--muted);
-        letter-spacing: -0.01em;
-      }
-      .kpi-card .kpi-value {
-        margin: 0.35rem 0 0.15rem;
-        font-size: 1.85rem;
-        font-weight: 800;
-        color: var(--brand);
-        line-height: 1.1;
-      }
-      .kpi-card .kpi-meta {
-        margin: 0;
-        font-size: 0.78rem;
-        color: var(--muted);
-      }
-      .kpi-bar {
-        margin-top: 0.7rem;
-        height: 8px;
-        border-radius: 999px;
-        background: #e8eef2;
-        overflow: hidden;
-      }
-      .kpi-bar > span {
-        display: block;
-        height: 100%;
-        width: 0;
-        border-radius: inherit;
-        background: linear-gradient(90deg, var(--brand), var(--accent));
-        transition: width 0.35s ease;
-      }
-      .kpi-note {
-        margin: -0.35rem 0 1rem;
-        font-size: 0.82rem;
-        color: var(--muted);
-      }
+      /* 학생화면 전용 스타일 (공통 style.css 미수정) */
       .reconsider-form {
         margin-top: 0.85rem;
       }
@@ -138,7 +81,6 @@
         </p>
         <div class="meta-row">
           <span class="chip site-pill">학생화면</span>
-          <span class="chip">접수 <strong id="demand-count">0</strong>건</span>
           <span class="chip"
             >내 신청 <strong id="my-demand-count">0</strong>건</span
           >
@@ -166,6 +108,9 @@
         </button>
         <button type="button" class="tab-btn" data-tab="result">
           현황 · 이행률
+        </button>
+        <button type="button" class="tab-btn" data-tab="summary">
+          다음 학기 개편 요약
         </button>
         <button type="button" class="tab-btn" data-tab="inbox">
           추가 의견함
@@ -234,6 +179,10 @@
         </p>
         <div class="toolbar">
           <div class="field">
+            <label for="mine-semester">학기 필터</label>
+            <select id="mine-semester"></select>
+          </div>
+          <div class="field">
             <label for="mine-filter">상태 필터</label>
             <select id="mine-filter">
               <option value="ALL">전체</option>
@@ -258,18 +207,16 @@
           있습니다.
         </p>
 
-        <div class="kpi-board" id="kpi-board" aria-label="현황·이행률">
-          <article class="kpi-card">
-            <p class="kpi-label">의견검토 및 결과공개율</p>
-            <p class="kpi-value" id="kpi-review-value">0%</p>
-            <p class="kpi-meta" id="kpi-review-meta">0 / 0건</p>
-            <div class="kpi-bar"><span id="kpi-review-bar"></span></div>
+        <div class="metrics-grid" id="kpi-board" aria-label="현황·이행률">
+          <article class="metric-card">
+            <h3>의견검토 및 결과공개율</h3>
+            <p class="metric-rate" id="kpi-review-value">0%</p>
+            <div class="metric-bar"><span id="kpi-review-bar" style="width: 0%"></span></div>
           </article>
-          <article class="kpi-card">
-            <p class="kpi-label">개선 조치율</p>
-            <p class="kpi-value" id="kpi-improve-value">0%</p>
-            <p class="kpi-meta" id="kpi-improve-meta">0 / 0건</p>
-            <div class="kpi-bar"><span id="kpi-improve-bar"></span></div>
+          <article class="metric-card">
+            <h3>개선 조치율</h3>
+            <p class="metric-rate" id="kpi-improve-value">0%</p>
+            <div class="metric-bar"><span id="kpi-improve-bar" style="width: 0%"></span></div>
           </article>
         </div>
         <p class="kpi-note">
@@ -277,7 +224,7 @@
           비율 · 개선 조치율: 실제 개설·개편으로 이어진 비율
         </p>
 
-        <div class="toolbar">
+        <div class="toolbar" style="margin-top: 1.25rem">
           <div class="field">
             <label for="result-filter">상태 필터</label>
             <select id="result-filter">
@@ -289,7 +236,28 @@
             </select>
           </div>
         </div>
+        <div class="toolbar">
+          <div class="field" style="flex: 1; min-width: 240px">
+            <label for="result-search">과목명·사유 검색</label>
+            <input
+              id="result-search"
+              type="search"
+              placeholder="군집명·과목명·요청/공식 사유 검색"
+              autocomplete="off"
+            />
+          </div>
+        </div>
         <div id="result-cards" class="result-cards"></div>
+      </section>
+
+      <section class="panel" id="panel-summary">
+        <h2>다음 학기 개편 요약</h2>
+        <p class="lead">
+          교수님 검토 결과 다음 학기 <strong>개설</strong> 또는
+          <strong>개편</strong>으로 확정된 교과목 수요를 한눈에 확인할 수
+          있습니다.
+        </p>
+        <div id="summary-cards" class="result-cards"></div>
       </section>
 
       <section class="panel" id="panel-inbox">

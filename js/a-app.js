@@ -82,9 +82,11 @@ function updateChrome() {
 function renderActivePanel() {
   var mine = $("panel-mine");
   var result = $("panel-result");
+  var summary = $("panel-summary");
   var inbox = $("panel-inbox");
   if (mine && mine.classList.contains("active")) renderMine();
   if (result && result.classList.contains("active")) renderResults();
+  if (summary && summary.classList.contains("active")) renderSummary();
   if (inbox && inbox.classList.contains("active")) renderInbox();
 }
 
@@ -97,6 +99,7 @@ function switchTab(tabId) {
   });
   if (tabId === "mine") renderMine();
   if (tabId === "result") renderResults();
+  if (tabId === "summary") renderSummary();
   if (tabId === "inbox") renderInbox();
 }
 
@@ -190,7 +193,7 @@ function computeFulfillmentMetrics(state) {
 
 function paintKpi(name, rate, part, total) {
   setText("kpi-" + name + "-value", rate + "%");
-  setText("kpi-" + name + "-meta", part + " / " + total + "건");
+  setText("kpi-" + name + "-meta", part + "/" + total + "건");
   var bar = $("kpi-" + name + "-bar");
   if (bar) {
     var width = Math.max(0, Math.min(100, Number(rate) || 0));
@@ -212,6 +215,7 @@ function resultStatusLabel(row) {
 function renderResults(openClusterId) {
   renderKpis();
   var filterEl = $("result-filter");
+  var searchEl = $("result-search");
   var root = $("result-cards");
   if (!root) return;
   if (openClusterId !== undefined) {
@@ -219,6 +223,7 @@ function renderResults(openClusterId) {
   }
   var activeClusterId = renderResults._openClusterId || null;
   var filter = filterEl ? filterEl.value : "ALL";
+  var keyword = searchEl ? searchEl.value.trim().toLowerCase() : "";
 
   var activeDemands = getActiveDemands(state.demands);
   var summaries = buildClusterSummaries(activeDemands);
@@ -240,9 +245,23 @@ function renderResults(openClusterId) {
         };
       })
       .filter(function (item) {
-        if (filter === "ALL") return true;
-        if (filter === "PENDING") return item.status === "검토 중";
-        return item.status === filter;
+        if (filter !== "ALL") {
+          if (filter === "PENDING" && item.status !== "검토 중") return false;
+          if (filter !== "PENDING" && item.status !== filter) return false;
+        }
+        if (keyword) {
+          var haystack = [
+            cluster.name,
+            item.demand.subject,
+            item.demand.reason,
+            item.reasonLabel,
+            item.reasonText,
+          ]
+            .join(" ")
+            .toLowerCase();
+          if (haystack.indexOf(keyword) === -1) return false;
+        }
+        return true;
       });
 
     if (items.length) {
@@ -363,15 +382,110 @@ function renderResults(openClusterId) {
     .join("");
 }
 
+function renderSummary() {
+  var root = $("summary-cards");
+  if (!root) return;
+
+  var activeDemands = getActiveDemands(state.demands);
+  var summaries = buildClusterSummaries(activeDemands);
+  var entries = [];
+
+  summaries.forEach(function (cluster) {
+    var demands = getClusterDemands(activeDemands, cluster.id);
+    var groups = {};
+    var order = [];
+
+    demands.forEach(function (d) {
+      var dec = findDecisionForDemand(state.decisions || [], d);
+      if (!dec) return;
+      var st = normalizeStatus(dec.status);
+      if (st !== DECISION_STATUS.OPEN && st !== DECISION_STATUS.REVISE) return;
+      var key = [
+        st,
+        dec.reasonCode || "",
+        dec.reasonText || "",
+        dec.substituteCourseId || "",
+      ].join("|");
+      if (!groups[key]) {
+        var sub = getCourseById(dec.substituteCourseId);
+        groups[key] = {
+          clusterName: cluster.name,
+          status: st,
+          subjects: [],
+          reasonLabel: reasonLabel(dec.reasonCode),
+          reasonText: dec.reasonText || "",
+          substituteName: sub ? courseDisplayName(sub) : "",
+        };
+        order.push(key);
+      }
+      if (d.subject && groups[key].subjects.indexOf(d.subject) === -1) {
+        groups[key].subjects.push(d.subject);
+      }
+    });
+
+    order.forEach(function (k) {
+      entries.push(groups[k]);
+    });
+  });
+
+  if (!entries.length) {
+    root.innerHTML =
+      '<p class="empty-block">아직 다음 학기 개설 또는 개편으로 확정된 교과목이 없습니다.</p>';
+    return;
+  }
+
+  root.innerHTML = entries
+    .map(function (entry) {
+      var summaryLine =
+        entry.status === DECISION_STATUS.OPEN
+          ? "「" +
+            entry.clusterName +
+            "」 수요가 다음 학기 신규 교과목 개설로 확정되었습니다."
+          : "「" +
+            entry.clusterName +
+            "」 수요가 다음 학기 기존 교과목 개편으로 반영될 예정입니다.";
+      var subHtml = entry.substituteName
+        ? '<p class="muted" style="margin:0.35rem 0 0"><strong>대체·연계 수강 안내:</strong> ' +
+          escapeHtml(entry.substituteName) +
+          "</p>"
+        : "";
+      return (
+        '<article class="result-card">' +
+        "<header><div><h3>" +
+        escapeHtml(entry.clusterName) +
+        '</h3><p class="muted">대상 과목명: ' +
+        escapeHtml(entry.subjects.join(", ") || "-") +
+        "</p></div>" +
+        '<span class="badge ok">' +
+        escapeHtml(entry.status) +
+        "</span></header>" +
+        '<p style="margin:0 0 0.45rem;font-weight:600">' +
+        escapeHtml(summaryLine) +
+        "</p>" +
+        '<p style="margin:0"><strong>교수 공식 사유:</strong> ' +
+        escapeHtml(entry.reasonLabel) +
+        " — " +
+        escapeHtml(entry.reasonText) +
+        "</p>" +
+        subHtml +
+        "</article>"
+      );
+    })
+    .join("");
+}
+
 function renderMine() {
   var root = $("mine-cards");
   var filterEl = $("mine-filter");
+  var semesterEl = $("mine-semester");
   if (!root) return;
   var filter = filterEl ? filterEl.value : "ALL";
+  var semester = semesterEl ? semesterEl.value : "ALL";
   var all = myDemands().slice().sort(function (a, b) {
     return String(b.createdAt).localeCompare(String(a.createdAt));
   });
   var rows = all.filter(function (d) {
+    if (!matchesSemester(d, semester)) return false;
     if (filter === "ALL") return true;
     return myDemandStatus(d) === filter;
   });
@@ -383,7 +497,7 @@ function renderMine() {
     return;
   }
   if (!rows.length) {
-    root.innerHTML = '<p class="empty-block">이 상태의 신청이 없습니다.</p>';
+    root.innerHTML = '<p class="empty-block">선택한 조건에 맞는 신청이 없습니다.</p>';
     return;
   }
 
@@ -661,6 +775,12 @@ function fillCareerOptions() {
     }).join("");
 }
 
+function fillMineSemesterOptions() {
+  var el = $("mine-semester");
+  if (!el || typeof buildSemesterOptionsHtml !== "function") return;
+  el.innerHTML = buildSemesterOptionsHtml(el.value || "ALL");
+}
+
 document.addEventListener("DOMContentLoaded", function () {
   requireAuth("A")
     .then(function (authSession) {
@@ -672,6 +792,7 @@ document.addEventListener("DOMContentLoaded", function () {
       if (!loaded) return;
       state = loaded;
       fillCareerOptions();
+      fillMineSemesterOptions();
       updateChrome();
       bindStudentPage();
     })
@@ -696,6 +817,12 @@ function bindStudentPage() {
       renderResults(null);
     });
   }
+  var resultSearch = $("result-search");
+  if (resultSearch) {
+    resultSearch.addEventListener("input", function () {
+      renderResults(null);
+    });
+  }
   var resultCards = $("result-cards");
   if (resultCards) {
     resultCards.addEventListener("click", function (e) {
@@ -708,6 +835,8 @@ function bindStudentPage() {
   }
   var mineFilter = $("mine-filter");
   if (mineFilter) mineFilter.addEventListener("change", renderMine);
+  var mineSemester = $("mine-semester");
+  if (mineSemester) mineSemester.addEventListener("change", renderMine);
   var mineCards = $("mine-cards");
   if (mineCards) {
     mineCards.addEventListener("click", function (e) {

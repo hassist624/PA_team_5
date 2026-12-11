@@ -94,6 +94,9 @@
         <button type="button" class="tab-btn" data-tab="metrics">
           현황·이행률
         </button>
+        <button type="button" class="tab-btn" data-tab="summary">
+          다음 학기 개편 요약
+        </button>
         <button type="button" class="tab-btn" data-tab="portal">
           화면 이동
         </button>
@@ -109,6 +112,24 @@
         </p>
         <div class="toolbar">
           <div class="field">
+            <label for="demand-semester">학기 필터</label>
+            <select id="demand-semester"></select>
+          </div>
+          <label class="admin-check" for="demand-suspect">
+            <input id="demand-suspect" type="checkbox" />
+            이상 문구 의심 보기
+          </label>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            id="demand-filter-reset"
+            style="padding: 0.4rem 0.75rem; font-size: 0.85rem"
+          >
+            조건 초기화
+          </button>
+        </div>
+        <div class="toolbar">
+          <div class="field" style="flex: 1; min-width: 240px">
             <label for="demand-search">과목명·사유 검색</label>
             <input
               id="demand-search"
@@ -117,13 +138,6 @@
               autocomplete="off"
             />
           </div>
-          <label class="admin-check" for="demand-suspect">
-            <input id="demand-suspect" type="checkbox" />
-            이상 문구 의심 보기
-          </label>
-          <button type="button" class="btn btn-ghost" id="demand-filter-reset">
-            조건 초기화
-          </button>
         </div>
         <p class="muted" id="demand-visible-label">
           표시 <strong id="demand-visible">0</strong>건
@@ -155,6 +169,10 @@
           교수화면에도 즉시 반영됩니다.
         </p>
         <div class="toolbar">
+          <div class="field">
+            <label for="extra-semester">학기 필터</label>
+            <select id="extra-semester"></select>
+          </div>
           <label class="admin-check" for="extra-suspect">
             <input id="extra-suspect" type="checkbox" />
             이상 문구 의심 보기
@@ -184,6 +202,12 @@
           접수된 학생 수요가 학과에서 실제로 검토·공개 및 개선 조치된 비율을
           확인할 수 있습니다.
         </p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="metrics-semester">학기 필터</label>
+            <select id="metrics-semester"></select>
+          </div>
+        </div>
         <div id="metrics-board" class="metrics-grid"></div>
         <p class="kpi-note">
           의견검토 및 결과공개율: 접수된 수요 중 교수 검토 및 결과 공개가 완료된
@@ -201,7 +225,33 @@
             </select>
           </div>
         </div>
+        <div class="toolbar">
+          <div class="field" style="flex: 1; min-width: 240px">
+            <label for="metrics-result-search">과목명·사유 검색</label>
+            <input
+              id="metrics-result-search"
+              type="search"
+              placeholder="군집명·과목명·작성자·요청/공식 사유 검색"
+              autocomplete="off"
+            />
+          </div>
+        </div>
         <div id="metrics-result-cards" class="result-cards"></div>
+      </section>
+
+      <section class="panel" id="panel-summary">
+        <h2>다음 학기 개편 요약</h2>
+        <p class="lead">
+          다음 학기 <strong>개설</strong> 또는 <strong>개편</strong>으로 확정된
+          교과목 수요를 한눈에 확인할 수 있습니다.
+        </p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="summary-semester">학기 필터</label>
+            <select id="summary-semester"></select>
+          </div>
+        </div>
+        <div id="admin-summary-cards" class="result-cards"></div>
       </section>
 
       <section class="panel" id="panel-portal">
@@ -255,6 +305,7 @@
           panel.classList.toggle("active", panel.id === "panel-" + tabId);
         });
         if (tabId === "metrics") renderAdminMetrics(adminState || loadState());
+        if (tabId === "summary") renderAdminSummary(adminState || loadState());
       }
 
       function formatCreatedAt(ts) {
@@ -274,14 +325,19 @@
         );
       }
 
-      /* 학생·교수화면과 동일한 기준으로 2대 이행률을 계산합니다. (누적 archivedMetrics 포함) */
-      function computeFulfillmentMetrics(state) {
-        var demands = getActiveDemands(state.demands);
-        var archived = (state && state.archivedMetrics) || {
-          total: 0,
-          reviewed: 0,
-          improved: 0,
-        };
+      /* 학생·교수화면과 동일한 기준으로 2대 이행률을 계산합니다. (전체 학기 선택 시 누적 archivedMetrics 포함) */
+      function computeFulfillmentMetrics(state, semesterKey) {
+        var useAll = !semesterKey || semesterKey === "ALL";
+        var demands = getActiveDemands(state.demands).filter(function (d) {
+          return useAll || matchesSemester(d, semesterKey);
+        });
+        var archived = useAll
+          ? (state && state.archivedMetrics) || {
+              total: 0,
+              reviewed: 0,
+              improved: 0,
+            }
+          : { total: 0, reviewed: 0, improved: 0 };
         var currentReviewed = 0;
         var currentImproved = 0;
 
@@ -365,7 +421,9 @@
       }
 
       function renderAdminMetrics(state) {
-        var m = computeFulfillmentMetrics(state);
+        var semesterEl = document.getElementById("metrics-semester");
+        var semester = semesterEl ? semesterEl.value : "ALL";
+        var m = computeFulfillmentMetrics(state, semester);
         var cards = [
           {
             title: "의견검토 및 결과공개율",
@@ -412,9 +470,15 @@
         }
         var activeClusterId = renderAdminMetricsResults._openClusterId || null;
         var filterEl = document.getElementById("metrics-result-filter");
+        var searchEl = document.getElementById("metrics-result-search");
+        var semesterEl = document.getElementById("metrics-semester");
         var filter = filterEl ? filterEl.value : "ALL";
+        var keyword = searchEl ? searchEl.value.trim().toLowerCase() : "";
+        var semester = semesterEl ? semesterEl.value : "ALL";
 
-        var activeDemands = getActiveDemands(state.demands);
+        var activeDemands = getActiveDemands(state.demands).filter(function (d) {
+          return matchesSemester(d, semester);
+        });
         var summaries = buildClusterSummaries(activeDemands);
 
         var clusterGroups = [];
@@ -434,9 +498,26 @@
               };
             })
             .filter(function (item) {
-              if (filter === "ALL") return true;
-              if (filter === "PENDING") return item.status === "검토 중";
-              return item.status === filter;
+              if (filter !== "ALL") {
+                if (filter === "PENDING" && item.status !== "검토 중") return false;
+                if (filter !== "PENDING" && item.status !== filter) return false;
+              }
+              if (keyword) {
+                var haystack = [
+                  cluster.name,
+                  item.demand.subject,
+                  item.demand.reason,
+                  item.reasonLabel,
+                  item.reasonText,
+                  formatAuthorLabel(item.demand),
+                  item.demand.authorName || "",
+                  item.demand.authorStudentId || "",
+                ]
+                  .join(" ")
+                  .toLowerCase();
+                if (haystack.indexOf(keyword) === -1) return false;
+              }
+              return true;
             });
 
           if (items.length) {
@@ -645,9 +726,12 @@
       }
 
       function renderAdminDemands(state) {
+        var semesterEl = document.getElementById("demand-semester");
+        var semester = semesterEl ? semesterEl.value : "ALL";
         var keyword = document.getElementById("demand-search").value.trim().toLowerCase();
         var onlySuspect = document.getElementById("demand-suspect").checked;
         var list = (state.demands || []).filter(function (demand) {
+          if (!matchesSemester(demand, semester)) return false;
           var blob = String(demand.subject || "") + " " + String(demand.reason || "");
           if (keyword && blob.toLowerCase().indexOf(keyword) === -1) return false;
           if (onlySuspect && demandSuspicionNotes(demand).length === 0) return false;
@@ -658,7 +742,7 @@
         var body = document.getElementById("demand-body");
         if (!list.length) {
           var message =
-            keyword || onlySuspect
+            keyword || onlySuspect || semester !== "ALL"
               ? "조건에 맞는 수요가 없습니다"
               : "등록된 수요가 없습니다";
           body.innerHTML =
@@ -737,6 +821,8 @@
       }
 
       function renderAdminExtraOpinions(state) {
+        var semesterEl = document.getElementById("extra-semester");
+        var semester = semesterEl ? semesterEl.value : "ALL";
         var onlySuspect = document.getElementById("extra-suspect").checked;
         var all = (state.extraOpinions || [])
           .slice()
@@ -744,6 +830,7 @@
             return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
           });
         var list = all.filter(function (opinion) {
+          if (!matchesSemester(opinion, semester)) return false;
           if (onlySuspect && suspicionNotes(opinion.content).length === 0) return false;
           return true;
         });
@@ -751,9 +838,10 @@
         document.getElementById("extra-visible").textContent = String(list.length);
         var body = document.getElementById("extra-body");
         if (!list.length) {
-          var message = onlySuspect
-            ? "조건에 맞는 추가 의견이 없습니다"
-            : "등록된 추가 의견이 없습니다";
+          var message =
+            onlySuspect || semester !== "ALL"
+              ? "조건에 맞는 추가 의견이 없습니다"
+              : "등록된 추가 의견이 없습니다";
           body.innerHTML =
             '<tr><td class="empty" colspan="6">' + message + "</td></tr>";
           return;
@@ -799,12 +887,109 @@
           .join("");
       }
 
+      function renderAdminSummary(state) {
+        var root = document.getElementById("admin-summary-cards");
+        if (!root) return;
+        var semesterEl = document.getElementById("summary-semester");
+        var semester = semesterEl ? semesterEl.value : "ALL";
+
+        var activeDemands = getActiveDemands(state.demands).filter(function (d) {
+          return matchesSemester(d, semester);
+        });
+        var summaries = buildClusterSummaries(activeDemands);
+        var entries = [];
+
+        summaries.forEach(function (cluster) {
+          var demands = getClusterDemands(activeDemands, cluster.id);
+          var groups = {};
+          var order = [];
+
+          demands.forEach(function (d) {
+            var dec = findDecisionForDemand(state.decisions || [], d);
+            if (!dec) return;
+            var st = normalizeStatus(dec.status);
+            if (st !== DECISION_STATUS.OPEN && st !== DECISION_STATUS.REVISE) return;
+            var key = [
+              st,
+              dec.reasonCode || "",
+              dec.reasonText || "",
+              dec.substituteCourseId || "",
+            ].join("|");
+            if (!groups[key]) {
+              var sub = getCourseById(dec.substituteCourseId);
+              groups[key] = {
+                clusterName: cluster.name,
+                status: st,
+                subjects: [],
+                reasonLabel: reasonLabel(dec.reasonCode),
+                reasonText: dec.reasonText || "",
+                substituteName: sub ? courseDisplayName(sub) : "",
+              };
+              order.push(key);
+            }
+            if (d.subject && groups[key].subjects.indexOf(d.subject) === -1) {
+              groups[key].subjects.push(d.subject);
+            }
+          });
+
+          order.forEach(function (k) {
+            entries.push(groups[k]);
+          });
+        });
+
+        if (!entries.length) {
+          root.innerHTML =
+            '<p class="empty-block">아직 다음 학기 개설 또는 개편으로 확정된 교과목이 없습니다.</p>';
+          return;
+        }
+
+        root.innerHTML = entries
+          .map(function (entry) {
+            var summaryLine =
+              entry.status === DECISION_STATUS.OPEN
+                ? "「" +
+                  entry.clusterName +
+                  "」 수요가 다음 학기 신규 교과목 개설로 확정되었습니다."
+                : "「" +
+                  entry.clusterName +
+                  "」 수요가 다음 학기 기존 교과목 개편으로 반영될 예정입니다.";
+            var subHtml = entry.substituteName
+              ? '<p class="muted" style="margin:0.35rem 0 0"><strong>대체·연계 수강 안내:</strong> ' +
+                escapeHtml(entry.substituteName) +
+                "</p>"
+              : "";
+            return (
+              '<article class="result-card">' +
+              "<header><div><h3>" +
+              escapeHtml(entry.clusterName) +
+              '</h3><p class="muted">대상 과목명: ' +
+              escapeHtml(entry.subjects.join(", ") || "-") +
+              "</p></div>" +
+              '<span class="badge ok">' +
+              escapeHtml(entry.status) +
+              "</span></header>" +
+              '<p style="margin:0 0 0.45rem;font-weight:600">' +
+              escapeHtml(summaryLine) +
+              "</p>" +
+              '<p style="margin:0"><strong>교수 공식 사유:</strong> ' +
+              escapeHtml(entry.reasonLabel) +
+              " — " +
+              escapeHtml(entry.reasonText) +
+              "</p>" +
+              subHtml +
+              "</article>"
+            );
+          })
+          .join("");
+      }
+
       function showAdminState(state) {
         adminState = state;
         updateAdminChrome(state);
         renderAdminDemands(state);
         renderAdminExtraOpinions(state);
         renderAdminMetrics(state);
+        renderAdminSummary(state);
       }
 
       async function deleteDemand(id) {
@@ -888,7 +1073,22 @@
           });
       });
 
+      function fillAdminSemesterOptions() {
+        [
+          "demand-semester",
+          "extra-semester",
+          "metrics-semester",
+          "summary-semester",
+        ].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el && typeof buildSemesterOptionsHtml === "function") {
+            el.innerHTML = buildSemesterOptionsHtml(el.value || "ALL");
+          }
+        });
+      }
+
       function bindAdminPage(initialState) {
+        fillAdminSemesterOptions();
 
         document.querySelectorAll(".tab-btn").forEach(function (btn) {
           btn.addEventListener("click", function () {
@@ -1049,6 +1249,9 @@
           });
         }
 
+        document.getElementById("demand-semester").addEventListener("change", function () {
+          renderAdminDemands(adminState || loadState());
+        });
         document.getElementById("demand-search").addEventListener("input", function () {
           renderAdminDemands(adminState || loadState());
         });
@@ -1056,6 +1259,7 @@
           renderAdminDemands(adminState || loadState());
         });
         document.getElementById("demand-filter-reset").onclick = function () {
+          document.getElementById("demand-semester").value = "ALL";
           document.getElementById("demand-search").value = "";
           document.getElementById("demand-suspect").checked = false;
           renderAdminDemands(adminState || loadState());
@@ -1088,6 +1292,9 @@
           if (!button) return;
           deleteDemand(button.getAttribute("data-demand-id"));
         });
+        document.getElementById("extra-semester").addEventListener("change", function () {
+          renderAdminExtraOpinions(adminState || loadState());
+        });
         document.getElementById("extra-suspect").addEventListener("change", function () {
           renderAdminExtraOpinions(adminState || loadState());
         });
@@ -1096,8 +1303,18 @@
           if (!button) return;
           deleteExtraOpinion(button.getAttribute("data-extra-id"));
         });
+        document.getElementById("metrics-semester").addEventListener("change", function () {
+          renderAdminMetricsResults._openClusterId = null;
+          renderAdminMetrics(adminState || loadState());
+        });
         document.getElementById("metrics-result-filter").addEventListener("change", function () {
           renderAdminMetricsResults(adminState || loadState(), null);
+        });
+        document.getElementById("metrics-result-search").addEventListener("input", function () {
+          renderAdminMetricsResults(adminState || loadState(), null);
+        });
+        document.getElementById("summary-semester").addEventListener("change", function () {
+          renderAdminSummary(adminState || loadState());
         });
         document.getElementById("metrics-result-cards").addEventListener("click", function (event) {
           var header = event.target.closest(".btn-toggle-admin-metrics-cluster");

@@ -56,6 +56,7 @@ function switchTab(tabId) {
   if (tabId === "metrics") renderMetricsBoard();
   if (tabId === "analysis") renderProfessorDashboard();
   if (tabId === "decisions") renderDecisionsHistory();
+  if (tabId === "summary") renderSummary();
   if (tabId === "extra") renderExtraBoard();
 }
 
@@ -82,11 +83,18 @@ function showClusterMoveNotice() {
 }
 
 function renderExtraBoard() {
-  var list = getExtraOpinionsForDisplay(state);
+  var semesterEl = $("extra-semester");
+  var semester = semesterEl ? semesterEl.value : "ALL";
+  var all = getExtraOpinionsForDisplay(state);
+  var list = all.filter(function (o) {
+    return matchesSemester(o, semester);
+  });
   var root = $("extra-board");
   if (!list.length) {
     root.innerHTML =
-      '<p class="empty-block">아직 제출된 추가 의견이 없습니다. 학생화면에서 미반영(반려) 건에 대해 추가 의견을 내면 여기에 표시됩니다.</p>';
+      semester !== "ALL"
+        ? '<p class="empty-block">선택한 학기에 제출된 추가 의견이 없습니다.</p>'
+        : '<p class="empty-block">아직 제출된 추가 의견이 없습니다. 학생화면에서 미반영(반려) 건에 대해 추가 의견을 내면 여기에 표시됩니다.</p>';
     return;
   }
 
@@ -175,13 +183,18 @@ function renderExtraBoard() {
  * - 의견검토 및 결과공개율: 결정이 달린 유효 수요 / 전체 유효 수요
  * - 개선 조치율: 개설·개편 유효 수요 / 전체 유효 수요
  */
-function computeFulfillmentMetrics(state) {
-  var demands = getActiveDemands(state.demands);
-  var archived = (state && state.archivedMetrics) || {
-    total: 0,
-    reviewed: 0,
-    improved: 0,
-  };
+function computeFulfillmentMetrics(state, semesterKey) {
+  var useAll = !semesterKey || semesterKey === "ALL";
+  var demands = getActiveDemands(state.demands).filter(function (d) {
+    return useAll || matchesSemester(d, semesterKey);
+  });
+  var archived = useAll
+    ? (state && state.archivedMetrics) || {
+        total: 0,
+        reviewed: 0,
+        improved: 0,
+      }
+    : { total: 0, reviewed: 0, improved: 0 };
   var currentReviewed = 0;
   var currentImproved = 0;
 
@@ -214,7 +227,9 @@ function computeFulfillmentMetrics(state) {
 }
 
 function renderMetricsBoard() {
-  var m = computeFulfillmentMetrics(state);
+  var semesterEl = $("metrics-semester");
+  var semester = semesterEl ? semesterEl.value : "ALL";
+  var m = computeFulfillmentMetrics(state, semester);
   var cards = [
     {
       title: "의견검토 및 결과공개율",
@@ -267,9 +282,15 @@ function renderMetricsResults(openClusterId) {
   }
   var activeClusterId = renderMetricsResults._openClusterId || null;
   var filterEl = $("metrics-result-filter");
+  var searchEl = $("metrics-result-search");
+  var semesterEl = $("metrics-semester");
   var filter = filterEl ? filterEl.value : "ALL";
+  var keyword = searchEl ? searchEl.value.trim().toLowerCase() : "";
+  var semester = semesterEl ? semesterEl.value : "ALL";
 
-  var activeDemands = getActiveDemands(state.demands);
+  var activeDemands = getActiveDemands(state.demands).filter(function (d) {
+    return matchesSemester(d, semester);
+  });
   var summaries = buildClusterSummaries(activeDemands);
 
   var clusterGroups = [];
@@ -289,9 +310,26 @@ function renderMetricsResults(openClusterId) {
         };
       })
       .filter(function (item) {
-        if (filter === "ALL") return true;
-        if (filter === "PENDING") return item.status === "검토 중";
-        return item.status === filter;
+        if (filter !== "ALL") {
+          if (filter === "PENDING" && item.status !== "검토 중") return false;
+          if (filter !== "PENDING" && item.status !== filter) return false;
+        }
+        if (keyword) {
+          var haystack = [
+            cluster.name,
+            item.demand.subject,
+            item.demand.reason,
+            item.reasonLabel,
+            item.reasonText,
+            formatAuthorLabel(item.demand),
+            item.demand.authorName || "",
+            item.demand.authorStudentId || "",
+          ]
+            .join(" ")
+            .toLowerCase();
+          if (haystack.indexOf(keyword) === -1) return false;
+        }
+        return true;
       });
 
     if (items.length) {
@@ -416,9 +454,32 @@ var GRADE_COLORS = {
   4: "#e9c46a",
 };
 
-function renderClusterCharts(summaries) {
-  var top5 = summaries.slice(0, 5);
-  var rest = summaries.slice(5);
+function getAnalysisDemands() {
+  var semesterEl = $("analysis-semester");
+  var semester = semesterEl ? semesterEl.value : "ALL";
+  return getActiveDemands(state.demands).filter(function (d) {
+    return matchesSemester(d, semester);
+  });
+}
+
+function renderClusterCharts(summaries, scopedDemands) {
+  var searchEl = $("cluster-chart-search");
+  var keyword = searchEl ? searchEl.value.trim().toLowerCase() : "";
+  var activeDemands = scopedDemands || getAnalysisDemands();
+
+  var filteredSummaries = keyword
+    ? summaries.filter(function (c) {
+        var clusterDemands = getClusterDemands(activeDemands, c.id);
+        var parts = [c.name].concat(c.sampleSubjects || []);
+        clusterDemands.forEach(function (d) {
+          parts.push(d.subject || "", d.reason || "");
+        });
+        return parts.join(" ").toLowerCase().indexOf(keyword) !== -1;
+      })
+    : summaries;
+
+  var top5 = filteredSummaries.slice(0, 5);
+  var rest = filteredSummaries.slice(5);
   var maxCount = top5.length ? top5[0].count : 1;
 
   $("cluster-bars").innerHTML = top5
@@ -442,11 +503,16 @@ function renderClusterCharts(summaries) {
         "</button>"
       );
     })
-    .join("") || '<p class="muted">수요 데이터가 없습니다.</p>';
+    .join("") ||
+    (keyword
+      ? '<p class="muted">검색 조건에 맞는 수요 군집이 없습니다.</p>'
+      : '<p class="muted">수요 데이터가 없습니다.</p>');
 
   if (!rest.length) {
     $("cluster-rest").innerHTML =
-      '<li class="muted">6위 이하 항목이 없습니다.</li>';
+      '<li class="muted">' +
+      (keyword ? "검색 결과의 6위 이하 항목이 없습니다." : "6위 이하 항목이 없습니다.") +
+      "</li>";
   } else {
     $("cluster-rest").innerHTML = rest
       .map(function (c, idx) {
@@ -563,7 +629,7 @@ function describeSlice(cx, cy, r, start, end) {
 }
 
 function openClusterDetail(clusterId) {
-  var demands = getClusterDemands(state.demands, clusterId);
+  var demands = getClusterDemands(getAnalysisDemands(), clusterId);
   if (!demands.length) {
     openClusterDetail._activeId = null;
     $("cluster-detail").hidden = true;
@@ -687,10 +753,10 @@ function openClusterDetail(clusterId) {
 }
 
 function renderProfessorDashboard() {
-  var activeDemands = getActiveDemands(state.demands);
+  var activeDemands = getAnalysisDemands();
   var summaries = buildClusterSummaries(activeDemands);
 
-  renderClusterCharts(summaries);
+  renderClusterCharts(summaries, activeDemands);
 
   if (openClusterDetail._activeId && !$("cluster-detail").hidden) {
     var activeClusterDemands = getClusterDemands(activeDemands, openClusterDetail._activeId);
@@ -833,7 +899,7 @@ function renderDecisionDemandList(clusterId) {
     return;
   }
 
-  var allDemands = getClusterDemands(state.demands, clusterId);
+  var allDemands = getClusterDemands(getAnalysisDemands(), clusterId);
   if (!allDemands.length) {
     wrap.hidden = true;
     listEl.innerHTML = "";
@@ -1011,19 +1077,69 @@ function renderDecisionsHistory(editingDemandId, openClusterId) {
   }
   var activeEditDemandId = renderDecisionsHistory._editingDemandId || null;
   var activeClusterId = renderDecisionsHistory._openClusterId || null;
+  var searchEl = $("decisions-search");
+  var semesterEl = $("decisions-semester");
+  var keyword = searchEl ? searchEl.value.trim().toLowerCase() : "";
+  var semester = semesterEl ? semesterEl.value : "ALL";
 
-  var activeDemands = getActiveDemands(state.demands);
+  var activeDemands = getActiveDemands(state.demands).filter(function (d) {
+    return matchesSemester(d, semester);
+  });
   var summaries = buildClusterSummaries(activeDemands);
 
   if (!summaries.length) {
     root.innerHTML =
-      '<p class="empty-block">표시할 수요 군집이 없습니다.</p>';
+      semester !== "ALL"
+        ? '<p class="empty-block">선택한 학기에 표시할 수요 군집이 없습니다.</p>'
+        : '<p class="empty-block">표시할 수요 군집이 없습니다.</p>';
     return;
   }
 
-  root.innerHTML = summaries
-    .map(function (c) {
-      var clusterDemands = getClusterDemands(activeDemands, c.id);
+  var filteredGroups = [];
+  summaries.forEach(function (c) {
+    var allClusterDemands = getClusterDemands(activeDemands, c.id);
+    var clusterNameMatch =
+      keyword && String(c.name || "").toLowerCase().indexOf(keyword) !== -1;
+    var matchedDemands = keyword
+      ? allClusterDemands.filter(function (d) {
+          if (clusterNameMatch) return true;
+          var dec = findDecisionForDemand(state.decisions || [], d);
+          var statusLabel = dec ? normalizeStatus(dec.status) : "검토 중";
+          var haystack = [
+            c.name,
+            d.subject,
+            d.reason,
+            formatAuthorLabel(d),
+            d.authorName || "",
+            d.authorStudentId || "",
+            statusLabel,
+            dec ? reasonLabel(dec.reasonCode) : "",
+            dec ? dec.reasonText || "" : "",
+          ]
+            .join(" ")
+            .toLowerCase();
+          return haystack.indexOf(keyword) !== -1;
+        })
+      : allClusterDemands;
+
+    if (matchedDemands.length) {
+      filteredGroups.push({
+        cluster: c,
+        demands: matchedDemands,
+      });
+    }
+  });
+
+  if (!filteredGroups.length) {
+    root.innerHTML =
+      '<p class="empty-block">검색 조건에 맞는 결정 내역이 없습니다.</p>';
+    return;
+  }
+
+  root.innerHTML = filteredGroups
+    .map(function (group) {
+      var c = group.cluster;
+      var clusterDemands = group.demands;
       var completedCount = clusterDemands.filter(function (d) {
         return !!findDecisionForDemand(state.decisions || [], d);
       }).length;
@@ -1122,6 +1238,102 @@ function renderDecisionsHistory(editingDemandId, openClusterId) {
     .join("");
 }
 
+function renderSummary() {
+  var root = $("summary-cards");
+  if (!root) return;
+  var semesterEl = $("summary-semester");
+  var semester = semesterEl ? semesterEl.value : "ALL";
+
+  var activeDemands = getActiveDemands(state.demands).filter(function (d) {
+    return matchesSemester(d, semester);
+  });
+  var summaries = buildClusterSummaries(activeDemands);
+  var entries = [];
+
+  summaries.forEach(function (cluster) {
+    var demands = getClusterDemands(activeDemands, cluster.id);
+    var groups = {};
+    var order = [];
+
+    demands.forEach(function (d) {
+      var dec = findDecisionForDemand(state.decisions || [], d);
+      if (!dec) return;
+      var st = normalizeStatus(dec.status);
+      if (st !== DECISION_STATUS.OPEN && st !== DECISION_STATUS.REVISE) return;
+      var key = [
+        st,
+        dec.reasonCode || "",
+        dec.reasonText || "",
+        dec.substituteCourseId || "",
+      ].join("|");
+      if (!groups[key]) {
+        var sub = getCourseById(dec.substituteCourseId);
+        groups[key] = {
+          clusterName: cluster.name,
+          status: st,
+          subjects: [],
+          reasonLabel: reasonLabel(dec.reasonCode),
+          reasonText: dec.reasonText || "",
+          substituteName: sub ? courseDisplayName(sub) : "",
+        };
+        order.push(key);
+      }
+      if (d.subject && groups[key].subjects.indexOf(d.subject) === -1) {
+        groups[key].subjects.push(d.subject);
+      }
+    });
+
+    order.forEach(function (k) {
+      entries.push(groups[k]);
+    });
+  });
+
+  if (!entries.length) {
+    root.innerHTML =
+      '<p class="empty-block">아직 다음 학기 개설 또는 개편으로 확정된 교과목이 없습니다.</p>';
+    return;
+  }
+
+  root.innerHTML = entries
+    .map(function (entry) {
+      var summaryLine =
+        entry.status === DECISION_STATUS.OPEN
+          ? "「" +
+            entry.clusterName +
+            "」 수요가 다음 학기 신규 교과목 개설로 확정되었습니다."
+          : "「" +
+            entry.clusterName +
+            "」 수요가 다음 학기 기존 교과목 개편으로 반영될 예정입니다.";
+      var subHtml = entry.substituteName
+        ? '<p class="muted" style="margin:0.35rem 0 0"><strong>대체·연계 수강 안내:</strong> ' +
+          escapeHtml(entry.substituteName) +
+          "</p>"
+        : "";
+      return (
+        '<article class="result-card">' +
+        "<header><div><h3>" +
+        escapeHtml(entry.clusterName) +
+        '</h3><p class="muted">대상 과목명: ' +
+        escapeHtml(entry.subjects.join(", ") || "-") +
+        "</p></div>" +
+        '<span class="badge ok">' +
+        escapeHtml(entry.status) +
+        "</span></header>" +
+        '<p style="margin:0 0 0.45rem;font-weight:600">' +
+        escapeHtml(summaryLine) +
+        "</p>" +
+        '<p style="margin:0"><strong>교수 공식 사유:</strong> ' +
+        escapeHtml(entry.reasonLabel) +
+        " — " +
+        escapeHtml(entry.reasonText) +
+        "</p>" +
+        subHtml +
+        "</article>"
+      );
+    })
+    .join("");
+}
+
 async function onSaveDecision(e) {
   e.preventDefault();
   var result = await saveProfessorDecision(state, {
@@ -1146,6 +1358,7 @@ async function onSaveDecision(e) {
   renderProfessorDashboard();
   if ($("panel-decisions").classList.contains("active")) renderDecisionsHistory();
   if ($("panel-metrics").classList.contains("active")) renderMetricsBoard();
+  if ($("panel-summary").classList.contains("active")) renderSummary();
 }
 
 function fillReasonCodes() {
@@ -1171,6 +1384,21 @@ function fillStatusOptions() {
       .join("");
 }
 
+function fillProfessorSemesterOptions() {
+  [
+    "analysis-semester",
+    "decisions-semester",
+    "metrics-semester",
+    "summary-semester",
+    "extra-semester",
+  ].forEach(function (id) {
+    var el = $(id);
+    if (el && typeof buildSemesterOptionsHtml === "function") {
+      el.innerHTML = buildSemesterOptionsHtml(el.value || "ALL");
+    }
+  });
+}
+
 document.addEventListener("DOMContentLoaded", function () {
   requireAuth("B")
     .then(function (authSession) {
@@ -1183,6 +1411,7 @@ document.addEventListener("DOMContentLoaded", function () {
       state = loaded;
       fillReasonCodes();
       fillStatusOptions();
+      fillProfessorSemesterOptions();
       updateChrome();
       renderProfessorDashboard();
       bindProfessorPage();
@@ -1217,6 +1446,7 @@ function bindProfessorPage() {
         renderProfessorDashboard();
         renderDecisionsHistory(null);
         renderMetricsBoard();
+        renderSummary();
         renderExtraBoard();
         showToast("공유 데이터가 초기화되었습니다.");
       })
@@ -1234,6 +1464,7 @@ function bindProfessorPage() {
         renderProfessorDashboard();
         renderDecisionsHistory();
         renderMetricsBoard();
+        renderSummary();
         renderExtraBoard();
         showToast("최신 공유 데이터를 불러왔습니다");
       })
@@ -1323,6 +1554,7 @@ function bindProfessorPage() {
       renderDecisionsHistory(null);
       renderProfessorDashboard();
       if ($("panel-metrics").classList.contains("active")) renderMetricsBoard();
+      if ($("panel-summary").classList.contains("active")) renderSummary();
       showToast(result.message);
     });
   }
@@ -1382,16 +1614,70 @@ function bindProfessorPage() {
       renderProfessorDashboard();
       if ($("panel-decisions").classList.contains("active")) renderDecisionsHistory();
       if ($("panel-metrics").classList.contains("active")) renderMetricsBoard();
+      if ($("panel-summary").classList.contains("active")) renderSummary();
       showClusterMoveNotice();
     } else {
       showToast(result.message, true);
     }
   });
 
+  var analysisSemester = $("analysis-semester");
+  if (analysisSemester) {
+    analysisSemester.addEventListener("change", function () {
+      openClusterDetail._activeId = null;
+      $("cluster-detail").hidden = true;
+      renderProfessorDashboard();
+    });
+  }
+  var clusterChartSearch = $("cluster-chart-search");
+  if (clusterChartSearch) {
+    clusterChartSearch.addEventListener("input", function () {
+      var activeDemands = getAnalysisDemands();
+      var summaries = buildClusterSummaries(activeDemands);
+      renderClusterCharts(summaries, activeDemands);
+    });
+  }
+  var decisionsSemester = $("decisions-semester");
+  if (decisionsSemester) {
+    decisionsSemester.addEventListener("change", function () {
+      renderDecisionsHistory(null, null);
+    });
+  }
+  var decisionsSearch = $("decisions-search");
+  if (decisionsSearch) {
+    decisionsSearch.addEventListener("input", function () {
+      renderDecisionsHistory(null, null);
+    });
+  }
+  var metricsSemester = $("metrics-semester");
+  if (metricsSemester) {
+    metricsSemester.addEventListener("change", function () {
+      renderMetricsResults._openClusterId = null;
+      renderMetricsBoard();
+    });
+  }
   var metricsFilter = $("metrics-result-filter");
   if (metricsFilter) {
     metricsFilter.addEventListener("change", function () {
       renderMetricsResults(null);
+    });
+  }
+  var metricsSearch = $("metrics-result-search");
+  if (metricsSearch) {
+    metricsSearch.addEventListener("input", function () {
+      renderMetricsResults(null);
+    });
+  }
+  var summarySemester = $("summary-semester");
+  if (summarySemester) {
+    summarySemester.addEventListener("change", function () {
+      renderSummary();
+    });
+  }
+  var extraSemester = $("extra-semester");
+  if (extraSemester) {
+    extraSemester.addEventListener("change", function () {
+      renderExtraBoard();
     });
   }
   var metricsCards = $("metrics-result-cards");
@@ -1416,6 +1702,7 @@ function bindProfessorPage() {
     if ($("panel-analysis").classList.contains("active")) renderProfessorDashboard();
     if ($("panel-decisions").classList.contains("active")) renderDecisionsHistory();
     if ($("panel-metrics").classList.contains("active")) renderMetricsBoard();
+    if ($("panel-summary").classList.contains("active")) renderSummary();
     if ($("panel-extra").classList.contains("active")) renderExtraBoard();
     showToast("공유 데이터가 갱신되었습니다");
   });

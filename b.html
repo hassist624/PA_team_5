@@ -47,6 +47,9 @@
         <button type="button" class="tab-btn" data-tab="metrics">
           현황·이행률
         </button>
+        <button type="button" class="tab-btn" data-tab="summary">
+          다음 학기 개편 요약
+        </button>
         <button type="button" class="tab-btn" data-tab="extra">
           추가 의견함
           <span class="tab-badge" id="extra-badge" hidden>0</span>
@@ -58,12 +61,29 @@
         <p class="lead">
           교과목 개편 여부 결정 저장 시 학생화면에 공개됩니다.
         </p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="analysis-semester">학기 필터</label>
+            <select id="analysis-semester"></select>
+          </div>
+        </div>
 
         <h3 class="section-title">수요 군집 차트</h3>
         <p class="muted" style="margin-top: -0.35rem">
           TOP 5는 막대그래프, 6위 이하는 옆 목록에 과목명으로 표시됩니다. 항목을
           클릭하면 학년 비율(원형그래프)과 신청 사유를 볼 수 있습니다.
         </p>
+        <div class="toolbar" style="margin-bottom: 0.65rem">
+          <div class="field" style="flex: 1; min-width: 240px">
+            <label for="cluster-chart-search">수요 군집 검색</label>
+            <input
+              id="cluster-chart-search"
+              type="search"
+              placeholder="군집명·포함 과목명·요청 사유 키워드 검색"
+              autocomplete="off"
+            />
+          </div>
+        </div>
         <div class="cluster-chart-layout">
           <div class="cluster-chart-main card-soft">
             <h4 class="chart-subtitle">TOP 5 수요 군집</h4>
@@ -186,6 +206,23 @@
           수정할 수 있습니다. 수정 저장 시 학생화면과 관리자화면에도 즉시
           반영됩니다.
         </p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="decisions-semester">학기 필터</label>
+            <select id="decisions-semester"></select>
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="field" style="flex: 1; min-width: 240px">
+            <label for="decisions-search">과목명·사유 검색</label>
+            <input
+              id="decisions-search"
+              type="search"
+              placeholder="군집명·과목명·작성자·결정 상태·사유 문구 검색"
+              autocomplete="off"
+            />
+          </div>
+        </div>
         <div id="decisions-history-list" class="result-cards"></div>
       </section>
 
@@ -196,6 +233,12 @@
           확인할 수 있습니다. 검토 현황을 점검하고, 미처리 건에 대한 개설·개편
           결정을 진행해 주세요.
         </p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="metrics-semester">학기 필터</label>
+            <select id="metrics-semester"></select>
+          </div>
+        </div>
         <div id="metrics-board" class="metrics-grid"></div>
         <p class="kpi-note">
           의견검토 및 결과공개율: 접수된 수요 중 교수 검토 및 결과 공개가 완료된
@@ -213,7 +256,33 @@
             </select>
           </div>
         </div>
+        <div class="toolbar">
+          <div class="field" style="flex: 1; min-width: 240px">
+            <label for="metrics-result-search">과목명·사유 검색</label>
+            <input
+              id="metrics-result-search"
+              type="search"
+              placeholder="군집명·과목명·작성자·요청/공식 사유 검색"
+              autocomplete="off"
+            />
+          </div>
+        </div>
         <div id="metrics-result-cards" class="result-cards"></div>
+      </section>
+
+      <section class="panel" id="panel-summary">
+        <h2>다음 학기 개편 요약</h2>
+        <p class="lead">
+          다음 학기 <strong>개설</strong> 또는 <strong>개편</strong>으로 확정된
+          교과목 수요를 한눈에 확인할 수 있습니다.
+        </p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="summary-semester">학기 필터</label>
+            <select id="summary-semester"></select>
+          </div>
+        </div>
+        <div id="summary-cards" class="result-cards"></div>
       </section>
 
       <section class="panel" id="panel-extra">
@@ -223,6 +292,12 @@
           의견입니다. 의견을 확인 처리하면 학생화면에도 「확인」 상태가
           반영되며, 필요한 경우 피드백을 함께 남길 수 있습니다.
         </p>
+        <div class="toolbar">
+          <div class="field">
+            <label for="extra-semester">학기 필터</label>
+            <select id="extra-semester"></select>
+          </div>
+        </div>
         <div id="extra-board" class="result-cards"></div>
       </section>
     </div>
