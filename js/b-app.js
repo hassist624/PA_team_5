@@ -1384,6 +1384,251 @@ function fillStatusOptions() {
       .join("");
 }
 
+var referenceCoursesCache = null;
+var referenceCoursesRequest = null;
+var REF_COURSES_CACHE_KEY = "pa-ref-courses-v1";
+var refCourseFiltered = [];
+var refCourseVisible = 0;
+var refCourseSearchSerial = 0;
+var REF_COURSE_PAGE = 20;
+
+function isSpecialReferenceDepartment(department) {
+  var text = String(department || "");
+  return (
+    text.indexOf("경찰") !== -1 ||
+    text.indexOf("보건") !== -1 ||
+    text.indexOf("소방") !== -1
+  );
+}
+
+function mapReferenceRowToCourse(row) {
+  return {
+    id: "REF-" + row.id,
+    name: row.course_name || "",
+    type: "참고(타대학)",
+    term: row.year != null && row.year !== "" ? String(row.year) : "-",
+    keywords: [],
+    source: "타대학",
+    university: row.university || "",
+    department: row.department || "",
+    description: row.description || "",
+    year: row.year,
+    semester: row.semester,
+    courseStatus: row.course_status || "",
+  };
+}
+
+function mapReferenceCoursesForPeers(rows) {
+  return (rows || [])
+    .map(mapReferenceRowToCourse)
+    .filter(function (course) {
+      if (!String(course.name || "").trim()) return false;
+      if (String(course.university || "").trim() === "가천대학교") return false;
+      if (isSpecialReferenceDepartment(course.department)) return false;
+      return true;
+    });
+}
+
+async function fetchAllReferenceCourses() {
+  var client = getSupabase();
+  var all = [];
+  var offset = 0;
+  var pageSize = 1000;
+  while (offset < 20000) {
+    var res = await client
+      .from("reference_courses")
+      .select(
+        "id, year, semester, university, department, course_status, course_name, description"
+      )
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (res.error) throw res.error;
+    var rows = res.data || [];
+    all = all.concat(rows);
+    if (rows.length < pageSize) break;
+    offset += pageSize;
+  }
+  return all;
+}
+
+function readReferenceCoursesSession() {
+  try {
+    var raw = sessionStorage.getItem(REF_COURSES_CACHE_KEY);
+    if (!raw) return null;
+    var parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeReferenceCoursesSession(rows) {
+  try {
+    sessionStorage.setItem(REF_COURSES_CACHE_KEY, JSON.stringify(rows));
+  } catch (e) {
+    /* 용량을 넘기면 메모리 캐시만 사용합니다. */
+  }
+}
+
+function applyReferenceCourseRows(rows) {
+  referenceCoursesCache = rows;
+  if (typeof setDynamicPeerCourses === "function") {
+    setDynamicPeerCourses(mapReferenceCoursesForPeers(rows));
+  }
+  return rows;
+}
+
+function loadReferenceCourses() {
+  if (referenceCoursesCache) return Promise.resolve(referenceCoursesCache);
+  if (referenceCoursesRequest) return referenceCoursesRequest;
+  var cached = readReferenceCoursesSession();
+  if (cached) return Promise.resolve(applyReferenceCourseRows(cached));
+  referenceCoursesRequest = fetchAllReferenceCourses()
+    .then(function (rows) {
+      writeReferenceCoursesSession(rows);
+      return applyReferenceCourseRows(rows);
+    })
+    .catch(function (err) {
+      referenceCoursesRequest = null;
+      throw err;
+    });
+  return referenceCoursesRequest;
+}
+
+function formatRefCourseTerm(row) {
+  var parts = [];
+  if (row.year != null && String(row.year).trim() !== "") {
+    parts.push(String(row.year) + "년");
+  }
+  if (row.semester != null && String(row.semester).trim() !== "") {
+    var semester = String(row.semester).trim();
+    parts.push(/차$|학기$/.test(semester) ? semester : semester + "차");
+  }
+  return parts.join(" · ") || "-";
+}
+
+function renderReferenceCourseCard(row) {
+  var gachon = String(row.university || "").trim() === "가천대학교";
+  var badge = gachon
+    ? '<span class="badge ok">가천대 현행</span>'
+    : '<span class="badge sub">타대학 참고</span>';
+  var description = String(row.description || "").trim();
+  return (
+    '<article class="result-card">' +
+    "<header><div><h3>" +
+    escapeHtml(row.course_name || "-") +
+    "</h3><p class=\"muted\">" +
+    escapeHtml(row.university || "-") +
+    " · " +
+    escapeHtml(row.department || "-") +
+    " · " +
+    escapeHtml(formatRefCourseTerm(row)) +
+    " · 구분 " +
+    escapeHtml(row.course_status || "-") +
+    "</p></div>" +
+    badge +
+    "</header><p>" +
+    escapeHtml(description || "등록된 과목 설명 없음") +
+    "</p></article>"
+  );
+}
+
+function renderReferenceCourseResults() {
+  var list = $("ref-course-list");
+  var more = $("btn-ref-course-more");
+  var status = $("ref-course-status");
+  if (!list || !status) return;
+  var shown = refCourseFiltered.slice(0, refCourseVisible);
+  if (!refCourseFiltered.length) {
+    list.innerHTML = "";
+    if (more) more.hidden = true;
+    status.textContent = "조건에 맞는 참고 과목이 없습니다.";
+    return;
+  }
+  list.innerHTML = shown.map(renderReferenceCourseCard).join("");
+  if (more) more.hidden = refCourseVisible >= refCourseFiltered.length;
+  status.textContent =
+    "검색 결과 " +
+    refCourseFiltered.length +
+    "건 중 " +
+    shown.length +
+    "건을 표시합니다.";
+}
+
+function showMoreReferenceCourses() {
+  refCourseVisible = Math.min(
+    refCourseVisible + REF_COURSE_PAGE,
+    refCourseFiltered.length
+  );
+  renderReferenceCourseResults();
+}
+
+function runReferenceCourseSearch() {
+  var input = $("ref-course-search");
+  var status = $("ref-course-status");
+  var query = input ? String(input.value || "").trim() : "";
+  var serial = ++refCourseSearchSerial;
+  if (query.length < 2) {
+    refCourseFiltered = [];
+    refCourseVisible = 0;
+    if ($("ref-course-list")) $("ref-course-list").innerHTML = "";
+    if ($("btn-ref-course-more")) $("btn-ref-course-more").hidden = true;
+    if (status) status.textContent = "검색어는 2자 이상 입력해 주세요.";
+    return;
+  }
+  if (status) status.textContent = "참고 과목을 불러오는 중입니다.";
+  loadReferenceCourses()
+    .then(function (rows) {
+      if (serial !== refCourseSearchSerial) return;
+      var exclude = $("ref-exclude-special");
+      var excludeSpecial = !exclude || exclude.checked;
+      var keyword = query.toLowerCase();
+      refCourseFiltered = (rows || []).filter(function (row) {
+        if (excludeSpecial && isSpecialReferenceDepartment(row.department)) {
+          return false;
+        }
+        var fields = [
+          row.course_name,
+          row.university,
+          row.department,
+          row.description,
+        ];
+        for (var i = 0; i < fields.length; i++) {
+          if (String(fields[i] || "").toLowerCase().indexOf(keyword) !== -1) {
+            return true;
+          }
+        }
+        return false;
+      });
+      refCourseVisible = Math.min(REF_COURSE_PAGE, refCourseFiltered.length);
+      renderReferenceCourseResults();
+    })
+    .catch(function (err) {
+      if (serial !== refCourseSearchSerial) return;
+      if (status) status.textContent = formatDbError(err);
+      showToast(formatDbError(err), true);
+    });
+}
+
+function bindReferenceCourseSearch() {
+  var input = $("ref-course-search");
+  var button = $("btn-ref-course-search");
+  var exclude = $("ref-exclude-special");
+  var more = $("btn-ref-course-more");
+  if (button) button.addEventListener("click", runReferenceCourseSearch);
+  if (input) {
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        runReferenceCourseSearch();
+      }
+    });
+  }
+  if (exclude) exclude.addEventListener("change", runReferenceCourseSearch);
+  if (more) more.addEventListener("click", showMoreReferenceCourses);
+}
+
 function fillProfessorSemesterOptions() {
   [
     "analysis-semester",
@@ -1415,6 +1660,13 @@ document.addEventListener("DOMContentLoaded", function () {
       updateChrome();
       renderProfessorDashboard();
       bindProfessorPage();
+      loadReferenceCourses()
+        .then(function () {
+          renderProfessorDashboard();
+        })
+        .catch(function (err) {
+          showToast(formatDbError(err), true);
+        });
     })
     .catch(function (err) {
       showToast(formatDbError(err), true);
@@ -1422,6 +1674,7 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 function bindProfessorPage() {
+  bindReferenceCourseSearch();
 
   document.querySelectorAll(".tab-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {

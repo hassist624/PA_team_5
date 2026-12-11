@@ -361,15 +361,49 @@ function expandWithSynonyms(tokens) {
   return expanded;
 }
 
+/** DB에서 불러온 타대학 참고 과목. 비어 있으면 PEER_COURSES를 사용합니다. */
+var DYNAMIC_PEER_COURSES = null;
+
+function setDynamicPeerCourses(list) {
+  DYNAMIC_PEER_COURSES = list && list.length ? list : null;
+}
+
+function isExcludedPeerDepartment(department) {
+  var text = String(department || "");
+  return (
+    text.indexOf("경찰") !== -1 ||
+    text.indexOf("보건") !== -1 ||
+    text.indexOf("소방") !== -1
+  );
+}
+
+function getRecommendationPeerCourses() {
+  if (!DYNAMIC_PEER_COURSES || !DYNAMIC_PEER_COURSES.length) return PEER_COURSES;
+  var filtered = DYNAMIC_PEER_COURSES.filter(function (course) {
+    if (String(course.university || "").trim() === "가천대학교") return false;
+    if (isExcludedPeerDepartment(course.department)) return false;
+    return true;
+  });
+  return filtered.length ? filtered : PEER_COURSES;
+}
+
 /**
  * 과목 점수 계산
  * - 과목명(course.name) 직접 포함/일치에 높은 가중치 (+3배)
  * - course.keywords 일치에 기본 가중치 (+1배)
+ * - course.description 토큰도 키워드와 같은 보조 점수로 반영
  */
 function scoreCourseAgainstKeys(course, weightedKeys) {
   const nameNorm = normalizeText(course.name || "");
   const nameTokens = extractTokens([course.name || ""]);
   const keywordTokens = extractTokens(course.keywords || []);
+  var descriptionTokens = [];
+  if (course.description) {
+    if (!course._descriptionTokenCache) {
+      course._descriptionTokenCache = extractTokens([course.description]);
+    }
+    descriptionTokens = course._descriptionTokenCache;
+  }
 
   let score = 0;
   weightedKeys.forEach(function (entry) {
@@ -406,8 +440,54 @@ function scoreCourseAgainstKeys(course, weightedKeys) {
         break;
       }
     }
+
+    // 3) 과목 설명 토큰도 키워드와 같은 보조 점수
+    for (let d = 0; d < descriptionTokens.length; d++) {
+      const descToken = descriptionTokens[d];
+      if (ck === descToken) {
+        score += 2 * w;
+        break;
+      }
+      if (ck.indexOf(descToken) !== -1 || descToken.indexOf(ck) !== -1) {
+        score += 1 * w;
+        break;
+      }
+    }
   });
   return score;
+}
+
+function collapsePeersByName(scored) {
+  var bestByName = {};
+  var order = [];
+  scored.forEach(function (hit) {
+    var key = normalizeText(hit.course && hit.course.name);
+    if (!key) return;
+    if (!bestByName[key]) {
+      bestByName[key] = hit;
+      order.push(key);
+      return;
+    }
+    if (hit.score > bestByName[key].score) bestByName[key] = hit;
+  });
+  return order
+    .map(function (key) {
+      return bestByName[key];
+    })
+    .sort(function (a, b) {
+      return b.score - a.score;
+    });
+}
+
+function peerCourseWithUniversityCount(course, universityMap) {
+  var key = normalizeText(course && course.name);
+  var universities = universityMap[key] ? Object.keys(universityMap[key]) : [];
+  if (universities.length < 2) return course;
+  var copy = Object.assign({}, course);
+  var representative = String(course.university || "").trim() || universities[0];
+  copy.university = representative + " 외 " + (universities.length - 1) + "개 대학";
+  copy.department = "";
+  return copy;
 }
 
 /**
@@ -451,34 +531,44 @@ function matchCoursesForCluster(cluster) {
       return b.score - a.score;
     });
 
-  const peerScored = PEER_COURSES.map(function (course) {
-    return { course: course, score: scoreCourseAgainstKeys(course, peerWeightedKeys) };
-  })
-    .filter(function (h) {
-      return h.score >= 6;
-    })
-    .sort(function (a, b) {
-      return b.score - a.score;
-    });
+  const peerPool = getRecommendationPeerCourses();
+  const peerUniversityMap = {};
+  peerPool.forEach(function (course) {
+    var nameKey = normalizeText(course && course.name);
+    if (!nameKey) return;
+    if (!peerUniversityMap[nameKey]) peerUniversityMap[nameKey] = {};
+    var university = String(course.university || "").trim();
+    if (university) peerUniversityMap[nameKey][university] = true;
+  });
+  const peerScored = collapsePeersByName(
+    peerPool
+      .map(function (course) {
+        return { course: course, score: scoreCourseAgainstKeys(course, peerWeightedKeys) };
+      })
+      .filter(function (h) {
+        return h.score >= 6;
+      })
+  );
 
   // 세부 수요(sampleSubjects)가 여러 개인 경우 각 세부 수요에 가장 잘 맞는 상위 타대학 과목도 골고루 선정 (1~3개)
   const recommendCourses = [];
-  const pickedIds = {};
+  const pickedNames = {};
   function pickCourse(course) {
-    if (!course || pickedIds[course.id] || recommendCourses.length >= 3) return;
-    pickedIds[course.id] = true;
-    recommendCourses.push(course);
+    var nameKey = normalizeText(course && course.name);
+    if (!course || !nameKey || pickedNames[nameKey] || recommendCourses.length >= 3) return;
+    pickedNames[nameKey] = true;
+    recommendCourses.push(peerCourseWithUniversityCount(course, peerUniversityMap));
   }
 
   const subjects = cluster.sampleSubjects || [];
-  if (subjects.length > 0 && peerScored.length > 0) {
+  if (subjects.length > 0 && peerPool.length > 0) {
     subjects.forEach(function (subj) {
       const subTokens = extractTokens([subj]);
       if (!subTokens.length) return;
       const subKeys = expandWithSynonyms(subTokens);
       let best = null;
       let bestScore = 0;
-      PEER_COURSES.forEach(function (course) {
+      peerPool.forEach(function (course) {
         const sc = scoreCourseAgainstKeys(course, subKeys);
         if (sc > bestScore) {
           bestScore = sc;

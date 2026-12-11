@@ -1,7 +1,8 @@
 /**
  * 학생·교수·관리자 화면이 공유하는 Supabase 저장소
  * public.demands, public.decisions, public.extra_opinions
- * 누적 이행률(archivedMetrics)만 이 브라우저 localStorage에 둡니다.
+ * 누적 이행률은 public.archived_metrics(id = default)와 맞추고,
+ * localStorage는 조회 실패 때 쓰는 보조 캐시입니다.
  */
 
 const ARCHIVED_KEY = "pa-mvp-archived-metrics";
@@ -42,6 +43,46 @@ function saveArchivedMetrics(metrics) {
     ARCHIVED_KEY,
     JSON.stringify(normalizeArchivedMetrics(metrics))
   );
+}
+
+function archivedMetricsChanged(before, after) {
+  var prev = normalizeArchivedMetrics(before);
+  var next = normalizeArchivedMetrics(after);
+  return (
+    prev.total !== next.total ||
+    prev.reviewed !== next.reviewed ||
+    prev.improved !== next.improved
+  );
+}
+
+async function fetchArchivedMetrics() {
+  var res = await getSupabase()
+    .from("archived_metrics")
+    .select("total, reviewed, improved")
+    .eq("id", "default")
+    .maybeSingle();
+  if (res.error) throw res.error;
+  if (!res.data) return emptyArchivedMetrics();
+  return normalizeArchivedMetrics(res.data);
+}
+
+async function upsertArchivedMetrics(metrics) {
+  var normalized = normalizeArchivedMetrics(metrics);
+  saveArchivedMetrics(normalized);
+  var res = await getSupabase()
+    .from("archived_metrics")
+    .upsert(
+      {
+        id: "default",
+        total: normalized.total,
+        reviewed: normalized.reviewed,
+        improved: normalized.improved,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+  if (res.error) throw res.error;
+  return normalized;
 }
 
 function cloneState(state) {
@@ -506,8 +547,10 @@ async function insertAllRows(state, preserveOwner) {
   }
 }
 
-function applyFetchedState(demands, decisions, opinions) {
-  var archived = loadArchivedMetrics();
+function applyFetchedState(demands, decisions, opinions, archivedMetrics) {
+  var archived = archivedMetrics
+    ? normalizeArchivedMetrics(archivedMetrics)
+    : loadArchivedMetrics();
   var state = {
     demands: demands,
     decisions: decisions,
@@ -543,15 +586,25 @@ async function refreshSharedState() {
       .from("extra_opinions")
       .select("*")
       .order("created_at", { ascending: true }),
+    fetchArchivedMetrics()
+      .then(function (metrics) {
+        return { ok: true, metrics: metrics };
+      })
+      .catch(function () {
+        return { ok: false, metrics: loadArchivedMetrics() };
+      }),
   ]);
   if (epoch !== stateEpoch) return memoryState || loadState();
   throwIfError(results[0]);
   throwIfError(results[1]);
   throwIfError(results[2]);
+  var archived = results[3].metrics;
+  if (results[3].ok) saveArchivedMetrics(archived);
   return applyFetchedState(
     (results[0].data || []).map(demandFromRow),
     (results[1].data || []).map(decisionFromRow),
-    (results[2].data || []).map(opinionFromRow)
+    (results[2].data || []).map(opinionFromRow),
+    archived
   );
 }
 
@@ -565,7 +618,14 @@ async function saveState(state, actor) {
   state.lastActor = actor || state.lastActor || "unknown";
   try {
     await persistDiff(snapshotState, state, actor === "ADMIN-restore");
-    saveArchivedMetrics(state.archivedMetrics);
+    if (
+      archivedMetricsChanged(
+        snapshotState && snapshotState.archivedMetrics,
+        state.archivedMetrics
+      )
+    ) {
+      saveArchivedMetrics(state.archivedMetrics);
+    }
     memoryState = state;
     snapshotState = cloneState(state);
     memoryStamp = contentStamp(state);
@@ -587,7 +647,7 @@ async function resetState(actor) {
   stateEpoch += 1;
   markLocalWrite();
   try {
-    saveArchivedMetrics(emptyArchivedMetrics());
+    await upsertArchivedMetrics(emptyArchivedMetrics());
     await deleteAllSharedRows();
     var seed = getDefaultState();
     await insertAllRows(seed, false);
@@ -610,7 +670,7 @@ async function clearSharedData(archivedMetrics, actor) {
   stateEpoch += 1;
   markLocalWrite();
   try {
-    saveArchivedMetrics(archivedMetrics);
+    await upsertArchivedMetrics(archivedMetrics);
     await deleteAllSharedRows();
     var refreshed = await refreshSharedState();
     refreshed.lastActor = actor || "clear";
@@ -632,7 +692,7 @@ async function restoreSharedState(parsed, actor) {
   markLocalWrite();
   var restored = migrateState(parsed);
   try {
-    saveArchivedMetrics(restored.archivedMetrics);
+    await upsertArchivedMetrics(restored.archivedMetrics);
     await deleteAllSharedRows();
     await insertAllRows(restored, true);
     var refreshed = await refreshSharedState();

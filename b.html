@@ -129,6 +129,35 @@
           </table>
         </div>
 
+        <h3 class="section-title">전국 행정학과 참고 과목 검색 (DB 연동)</h3>
+        <div class="toolbar">
+          <div class="field" style="flex: 1; min-width: 240px">
+            <label for="ref-course-search">참고 과목 검색</label>
+            <input
+              id="ref-course-search"
+              type="search"
+              placeholder="과목명, 대학명 또는 과목 설명 키워드 검색 (예: 데이터, 행정법, 도시)"
+              autocomplete="off"
+            />
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-ref-course-search">
+            검색
+          </button>
+          <div class="field">
+            <label for="ref-exclude-special">
+              <input id="ref-exclude-special" type="checkbox" checked />
+              특수행정(경찰·보건·소방) 제외
+            </label>
+          </div>
+        </div>
+        <p class="muted" id="ref-course-status">
+          과목명, 대학명 또는 과목 설명에서 2자 이상 검색하세요.
+        </p>
+        <div id="ref-course-list" class="result-cards"></div>
+        <button type="button" class="btn btn-ghost" id="btn-ref-course-more" hidden>
+          더 보기
+        </button>
+
         <h3 class="section-title">개편 결정 및 사유 작성</h3>
         <form id="decision-form" class="card-soft" novalidate>
           <div class="grid-2">
