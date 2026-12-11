@@ -361,7 +361,7 @@ function expandWithSynonyms(tokens) {
   return expanded;
 }
 
-/** DB에서 불러온 타대학 참고 과목. 비어 있으면 PEER_COURSES를 사용합니다. */
+/** DB에서 불러온 타대학 참고 과목. 추천 목록은 PEER_COURSES를 먼저 채우고, 이 목록은 부족할 때만 보충합니다. */
 var DYNAMIC_PEER_COURSES = null;
 
 function setDynamicPeerCourses(list) {
@@ -377,6 +377,7 @@ function isExcludedPeerDepartment(department) {
   );
 }
 
+/** 전국 DB만 걸러 반환합니다. 추천 목록 선정은 matchCoursesForCluster에서 PEER_COURSES를 먼저 채웁니다. */
 function getRecommendationPeerCourses() {
   if (!DYNAMIC_PEER_COURSES || !DYNAMIC_PEER_COURSES.length) return PEER_COURSES;
   var filtered = DYNAMIC_PEER_COURSES.filter(function (course) {
@@ -490,6 +491,74 @@ function peerCourseWithUniversityCount(course, universityMap) {
   return copy;
 }
 
+function addPeerUniversityNames(map, courses) {
+  (courses || []).forEach(function (course) {
+    var nameKey = normalizeText(course && course.name);
+    if (!nameKey) return;
+    if (!map[nameKey]) map[nameKey] = {};
+    var university = String(course.university || "").trim();
+    if (university) map[nameKey][university] = true;
+  });
+}
+
+function scorePeerPool(pool, peerWeightedKeys) {
+  return collapsePeersByName(
+    (pool || [])
+      .map(function (course) {
+        return {
+          course: course,
+          score: scoreCourseAgainstKeys(course, peerWeightedKeys),
+        };
+      })
+      .filter(function (hit) {
+        return hit.score >= 6;
+      })
+  );
+}
+
+/**
+ * 한 풀에서 추천 과목을 최대 3개까지 채웁니다.
+ * 세부 수요 최고점 10점 이상, 군집 점수 6점 이상이면서 그 풀 최상위 점수의 65% 이상인 과목만 담습니다.
+ */
+function fillRecommendCoursesFromPool(pool, subjects, peerWeightedKeys, recommendCourses, pickedNames, peerUniversityMap) {
+  if (!pool || !pool.length || recommendCourses.length >= 3) return [];
+  var peerScored = scorePeerPool(pool, peerWeightedKeys);
+
+  function pickCourse(course) {
+    var nameKey = normalizeText(course && course.name);
+    if (!course || !nameKey || pickedNames[nameKey] || recommendCourses.length >= 3) return;
+    pickedNames[nameKey] = true;
+    recommendCourses.push(peerCourseWithUniversityCount(course, peerUniversityMap));
+  }
+
+  if (subjects.length > 0) {
+    subjects.forEach(function (subj) {
+      var subTokens = extractTokens([subj]);
+      if (!subTokens.length) return;
+      var subKeys = expandWithSynonyms(subTokens);
+      var best = null;
+      var bestScore = 0;
+      pool.forEach(function (course) {
+        var sc = scoreCourseAgainstKeys(course, subKeys);
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = course;
+        }
+      });
+      if (best && bestScore >= 10) pickCourse(best);
+    });
+  }
+
+  if (peerScored.length > 0) {
+    var topScore = peerScored[0].score;
+    pickCourse(peerScored[0].course);
+    for (var i = 1; i < peerScored.length && recommendCourses.length < 3; i++) {
+      if (peerScored[i].score >= topScore * 0.65) pickCourse(peerScored[i].course);
+    }
+  }
+  return peerScored;
+}
+
 /**
  * 군집 ↔ 교과목 매칭
  * - 개편 추천: 가천대 현행 과목과 핵심 주제·학생 입력 과목명이 맞을 때
@@ -531,65 +600,31 @@ function matchCoursesForCluster(cluster) {
       return b.score - a.score;
     });
 
-  const peerPool = getRecommendationPeerCourses();
   const peerUniversityMap = {};
-  peerPool.forEach(function (course) {
-    var nameKey = normalizeText(course && course.name);
-    if (!nameKey) return;
-    if (!peerUniversityMap[nameKey]) peerUniversityMap[nameKey] = {};
-    var university = String(course.university || "").trim();
-    if (university) peerUniversityMap[nameKey][university] = true;
-  });
-  const peerScored = collapsePeersByName(
-    peerPool
-      .map(function (course) {
-        return { course: course, score: scoreCourseAgainstKeys(course, peerWeightedKeys) };
-      })
-      .filter(function (h) {
-        return h.score >= 6;
-      })
-  );
+  addPeerUniversityNames(peerUniversityMap, PEER_COURSES);
+  addPeerUniversityNames(peerUniversityMap, DYNAMIC_PEER_COURSES);
 
-  // 세부 수요(sampleSubjects)가 여러 개인 경우 각 세부 수요에 가장 잘 맞는 상위 타대학 과목도 골고루 선정 (1~3개)
   const recommendCourses = [];
   const pickedNames = {};
-  function pickCourse(course) {
-    var nameKey = normalizeText(course && course.name);
-    if (!course || !nameKey || pickedNames[nameKey] || recommendCourses.length >= 3) return;
-    pickedNames[nameKey] = true;
-    recommendCourses.push(peerCourseWithUniversityCount(course, peerUniversityMap));
-  }
-
   const subjects = cluster.sampleSubjects || [];
-  if (subjects.length > 0 && peerPool.length > 0) {
-    subjects.forEach(function (subj) {
-      const subTokens = extractTokens([subj]);
-      if (!subTokens.length) return;
-      const subKeys = expandWithSynonyms(subTokens);
-      let best = null;
-      let bestScore = 0;
-      peerPool.forEach(function (course) {
-        const sc = scoreCourseAgainstKeys(course, subKeys);
-        if (sc > bestScore) {
-          bestScore = sc;
-          best = course;
-        }
-      });
-      if (best && bestScore >= 10) {
-        pickCourse(best);
-      }
-    });
-  }
-
-  // 전체 군집 점수 상위 과목 보충 (최상위 점수의 60% 이상인 관련도 높은 과목만 최대 3개까지)
-  if (peerScored.length > 0) {
-    const topScore = peerScored[0].score;
-    pickCourse(peerScored[0].course);
-    for (let i = 1; i < peerScored.length && recommendCourses.length < 3; i++) {
-      if (peerScored[i].score >= topScore * 0.65) {
-        pickCourse(peerScored[i].course);
-      }
-    }
+  const peerScored = fillRecommendCoursesFromPool(
+    PEER_COURSES,
+    subjects,
+    peerWeightedKeys,
+    recommendCourses,
+    pickedNames,
+    peerUniversityMap
+  );
+  var dynamicScored = [];
+  if (recommendCourses.length < 3 && DYNAMIC_PEER_COURSES && DYNAMIC_PEER_COURSES.length) {
+    dynamicScored = fillRecommendCoursesFromPool(
+      DYNAMIC_PEER_COURSES,
+      subjects,
+      peerWeightedKeys,
+      recommendCourses,
+      pickedNames,
+      peerUniversityMap
+    );
   }
 
   let matchType;
@@ -608,6 +643,6 @@ function matchCoursesForCluster(cluster) {
     matchedCourse: primary,
     recommendCourse: recommendCourses[0] || null,
     recommendCourses: recommendCourses,
-    allHits: currentScored.concat(peerScored),
+    allHits: currentScored.concat(peerScored, dynamicScored),
   };
 }
