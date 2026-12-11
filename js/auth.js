@@ -1,7 +1,6 @@
 /**
- * 학교 등록 계정 기반 가상 로그인
- * - 접속 역할 선택 없음: 등록 정보로 학생/교수/관리자 자동 판별
- * - 학생화면(a) / 교수화면(b) / 관리자화면(index) 접근 분리
+ * Supabase Auth 로그인과 user_roles 기반 화면 접근
+ * - 학생화면(a) / 교수화면(b) / 관리자화면(index)
  */
 
 const AUTH_SESSION_KEY = "pa-mvp-auth-session";
@@ -24,51 +23,60 @@ const SITE_LABELS = {
   ADMIN: "관리자화면",
 };
 
+/** 아이디만 입력해도 로그인되도록 이메일로 바꿉니다. @가 있으면 그대로 사용합니다. */
+const EMAIL_BY_SCHOOL_ID = {
+  "202211111": "student1@gachon.test",
+  "202211222": "student2@gachon.test",
+  "202211333": "student3@gachon.test",
+  prof01: "prof01@gachon.test",
+  admin: "admin@gachon.test",
+};
+
 /**
- * 학교 사이트에 등록된 가상 계정 명부
- * (실습용 — 실제 학사 DB 대신 사용)
+ * 작성자 표시 보조용 명부. 로그인 판별은 Supabase Auth와 user_roles가 담당합니다.
  */
 const SCHOOL_DIRECTORY = [
-  // 학생
-  {
-    schoolId: "202211111",
-    password: "student1",
-    name: "재학생 1",
-    role: ROLES.STUDENT,
-  },
-  {
-    schoolId: "202211222",
-    password: "student2",
-    name: "재학생 2",
-    role: ROLES.STUDENT,
-  },
-  {
-    schoolId: "202211333",
-    password: "student3",
-    name: "재학생 3",
-    role: ROLES.STUDENT,
-  },
-  // 교수님
-  {
-    schoolId: "prof01",
-    password: "prof01",
-    name: "담당 교수님 1",
-    role: ROLES.PROFESSOR,
-  },
-  {
-    schoolId: "prof02",
-    password: "prof02",
-    name: "담당 교수님 2",
-    role: ROLES.PROFESSOR,
-  },
-  // 학과 관리자
-  {
-    schoolId: "admin",
-    password: "admin123",
-    name: "학과 관리자",
-    role: ROLES.ADMIN,
-  },
+  { schoolId: "202211111", name: "재학생 1", role: ROLES.STUDENT },
+  { schoolId: "202211222", name: "재학생 2", role: ROLES.STUDENT },
+  { schoolId: "202211333", name: "재학생 3", role: ROLES.STUDENT },
+  { schoolId: "prof01", name: "담당 교수님 1", role: ROLES.PROFESSOR },
+  { schoolId: "admin", name: "학과 관리자", role: ROLES.ADMIN },
 ];
+
+var supabaseClient = null;
+
+function getSupabase() {
+  if (supabaseClient) return supabaseClient;
+  if (!window.supabase || typeof window.supabase.createClient !== "function") {
+    throw new Error("Supabase 라이브러리를 불러오지 못했습니다.");
+  }
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+    throw new Error("Supabase 설정이 없습니다.");
+  }
+  supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY
+  );
+  return supabaseClient;
+}
+
+function formatDbError(error) {
+  if (!error) return "데이터베이스 오류가 발생했습니다.";
+  var code = error.code ? " (" + error.code + ")" : "";
+  var msg = error.message || String(error);
+  return "데이터베이스 오류" + code + ": " + msg;
+}
+
+function formatAuthError(error) {
+  var msg = (error && error.message) || "로그인에 실패했습니다.";
+  if (/invalid login credentials/i.test(msg)) {
+    return "아이디 또는 비밀번호가 올바르지 않습니다. (" + msg + ")";
+  }
+  if (/email not confirmed/i.test(msg)) {
+    return "이메일 인증이 끝나지 않은 계정입니다. (" + msg + ")";
+  }
+  return msg;
+}
 
 function simpleHash(text) {
   var s = String(text || "");
@@ -80,16 +88,28 @@ function simpleHash(text) {
   return ("0000000" + (h >>> 0).toString(16)).slice(-8).toUpperCase();
 }
 
-function findRegisteredUser(schoolId, password) {
-  var id = String(schoolId || "").trim().toLowerCase();
-  var pw = String(password || "");
-  for (var i = 0; i < SCHOOL_DIRECTORY.length; i++) {
-    var u = SCHOOL_DIRECTORY[i];
-    if (u.schoolId.toLowerCase() === id && u.password === pw) {
-      return u;
-    }
+function normalizeRole(role) {
+  var value = String(role || "").trim().toLowerCase();
+  if (value === "student" || value === "학생") return ROLES.STUDENT;
+  if (
+    value === "professor" ||
+    value === "prof" ||
+    value === "교수" ||
+    value === "교수님"
+  ) {
+    return ROLES.PROFESSOR;
   }
-  return null;
+  if (value === "admin" || value === "administrator" || value === "관리자") {
+    return ROLES.ADMIN;
+  }
+  return "";
+}
+
+function resolveLoginEmail(input) {
+  var raw = String(input || "").trim();
+  if (!raw) return "";
+  if (raw.indexOf("@") !== -1) return raw.toLowerCase();
+  return EMAIL_BY_SCHOOL_ID[raw.toLowerCase()] || "";
 }
 
 function getSession() {
@@ -98,9 +118,6 @@ function getSession() {
     if (!raw) return null;
     var parsed = JSON.parse(raw);
     if (!parsed || !parsed.accountHash || !parsed.role) return null;
-    if (!parsed.schoolId && parsed._schoolIdLocal) {
-      parsed.schoolId = parsed._schoolIdLocal;
-    }
     return parsed;
   } catch (e) {
     return null;
@@ -121,9 +138,9 @@ function findUserBySchoolId(schoolId) {
 function findUserByAccountHash(accountHash) {
   if (!accountHash) return null;
   for (var i = 0; i < SCHOOL_DIRECTORY.length; i++) {
-    var u = SCHOOL_DIRECTORY[i];
-    if (simpleHash(u.schoolId.toLowerCase()) === accountHash) {
-      return u;
+    var user = SCHOOL_DIRECTORY[i];
+    if (simpleHash(user.schoolId.toLowerCase()) === accountHash) {
+      return user;
     }
   }
   return null;
@@ -163,46 +180,128 @@ function clearSession() {
   sessionStorage.removeItem(AUTH_SESSION_KEY);
 }
 
+function sessionFromRoleRow(user, row) {
+  var role = normalizeRole(row && row.role);
+  if (!role) return null;
+  var schoolId = (row && row.school_id) || "";
+  var displayName = (row && row.display_name) || "";
+  if (!displayName) {
+    var listed = findUserBySchoolId(schoolId);
+    if (listed) displayName = listed.name;
+  }
+  return {
+    userId: user.id,
+    email: (row && row.email) || user.email || "",
+    accountHash: user.id,
+    schoolId: schoolId,
+    role: role,
+    roleLabel: ROLE_LABELS[role] || role,
+    displayName: displayName,
+    loggedInAt: new Date().toISOString(),
+  };
+}
+
+async function fetchRoleSession(user) {
+  var roleRes = await getSupabase()
+    .from("user_roles")
+    .select("role, school_id, display_name, email")
+    .eq("user_id", user.id)
+    .limit(1);
+  if (roleRes.error) throw roleRes.error;
+  var row = roleRes.data && roleRes.data[0];
+  return sessionFromRoleRow(user, row);
+}
+
 /**
- * 등록 계정 확인 후 역할 자동 부여
+ * 현재 Supabase 세션과 user_roles를 확인합니다.
+ * 세션이 없으면 null, 역할 조회 실패는 오류를 던집니다.
  */
-function virtualLogin(schoolId, password) {
+async function ensureSession() {
+  var authRes = await getSupabase().auth.getSession();
+  if (authRes.error) throw authRes.error;
+  var session = authRes.data && authRes.data.session;
+  var user = session && session.user;
+  if (!user) {
+    clearSession();
+    return null;
+  }
+  var profile = await fetchRoleSession(user);
+  if (!profile) {
+    clearSession();
+    return null;
+  }
+  setSession(profile);
+  return profile;
+}
+
+async function loginWithPassword(schoolId, password) {
   var id = String(schoolId || "").trim();
   var pw = String(password || "");
   var errors = {};
 
-  if (!id) errors.schoolId = "학교 아이디를 입력하세요.";
+  if (!id) errors.schoolId = "학교 아이디 또는 이메일을 입력하세요.";
   if (!pw) errors.password = "비밀번호를 입력하세요.";
-
   if (Object.keys(errors).length) {
     return { ok: false, message: "로그인 정보를 확인해 주세요.", errors: errors };
   }
 
-  var user = findRegisteredUser(id, pw);
-  if (!user) {
+  var email = resolveLoginEmail(id);
+  if (!email) {
     return {
       ok: false,
-      message: "학교 사이트에 등록되지 않았거나 아이디·비밀번호가 올바르지 않습니다.",
+      message: "등록된 아이디가 아닙니다. 아이디 또는 이메일을 확인해 주세요.",
+      errors: { schoolId: "아이디 또는 이메일을 확인하세요." },
+    };
+  }
+
+  var authRes = await getSupabase().auth.signInWithPassword({
+    email: email,
+    password: pw,
+  });
+  if (authRes.error || !authRes.data || !authRes.data.user) {
+    return {
+      ok: false,
+      message: formatAuthError(authRes.error),
       errors: {
-        schoolId: "등록 정보를 확인하세요.",
-        password: "등록 정보를 확인하세요.",
+        schoolId: "로그인 정보를 확인하세요.",
+        password: "로그인 정보를 확인하세요.",
       },
     };
   }
 
-  var accountHash = simpleHash(user.schoolId.toLowerCase());
-  var session = {
-    accountHash: accountHash,
-    schoolId: user.schoolId,
-    role: user.role,
-    roleLabel: ROLE_LABELS[user.role],
-    displayName: user.name,
-    loggedInAt: new Date().toISOString(),
-    _schoolIdLocal: user.schoolId,
-    _passwordLocal: pw,
-  };
-  setSession(session);
-  return { ok: true, session: session };
+  try {
+    var profile = await fetchRoleSession(authRes.data.user);
+    if (!profile) {
+      await getSupabase().auth.signOut();
+      clearSession();
+      return {
+        ok: false,
+        message:
+          "로그인에는 성공했지만 public.user_roles에서 역할, 학번, 이름을 찾지 못했습니다.",
+        errors: { schoolId: "역할 정보가 없습니다." },
+      };
+    }
+    setSession(profile);
+    return { ok: true, session: profile };
+  } catch (err) {
+    await getSupabase().auth.signOut().catch(function () {});
+    clearSession();
+    return {
+      ok: false,
+      message: formatDbError(err),
+      errors: { schoolId: "역할 조회에 실패했습니다." },
+    };
+  }
+}
+
+async function logoutAndRedirect() {
+  try {
+    await getSupabase().auth.signOut();
+  } catch (e) {
+    /* 세션 삭제는 이어서 진행 */
+  }
+  clearSession();
+  location.href = "login.html";
 }
 
 /**
@@ -223,8 +322,8 @@ function canAccessSite(session, site) {
   return false;
 }
 
-function requireAuth(site) {
-  var session = getSession();
+async function requireAuth(site) {
+  var session = await ensureSession();
   if (!session) {
     location.replace(
       "login.html?next=" +

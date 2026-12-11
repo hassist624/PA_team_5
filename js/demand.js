@@ -42,7 +42,7 @@ function contentFingerprint(value) {
  * @param {object} form
  * @param {object|string} sessionOrHash 로그인 세션 객체 또는 accountHash
  */
-function submitDemand(state, form, sessionOrHash) {
+async function submitDemand(state, form, sessionOrHash) {
   var accountHash =
     typeof sessionOrHash === "string"
       ? sessionOrHash
@@ -103,7 +103,11 @@ function submitDemand(state, form, sessionOrHash) {
   };
 
   state.demands.push(demand);
-  saveState(state, "A-student");
+  try {
+    await saveState(state, "A-student");
+  } catch (err) {
+    return { ok: false, message: formatDbError(err), errors: {} };
+  }
 
   return {
     ok: true,

@@ -33,6 +33,8 @@ function updateChrome() {
   $("completion-rate").textContent = String(metrics.reviewRate);
   // 교수는 학생화면·관리자화면 이동 불가. 관리자만 관리자화면 링크 표시.
   $("link-admin").hidden = session.role !== ROLES.ADMIN;
+  var resetBtn = $("btn-reset");
+  if (resetBtn) resetBtn.hidden = session.role !== ROLES.ADMIN;
 
   var unconfirmed = countUnconfirmedExtraOpinions(state);
   var badge = $("extra-badge");
@@ -133,10 +135,11 @@ function renderExtraBoard() {
     .join("");
 
   root.querySelectorAll(".btn-confirm-extra").forEach(function (btn) {
-    btn.addEventListener("click", function () {
+    btn.addEventListener("click", async function () {
       var card = btn.closest("[data-extra-id]");
       var id = card.getAttribute("data-extra-id");
-      var result = confirmExtraOpinion(state, id);
+      var result = await confirmExtraOpinion(state, id);
+      state = loadState();
       card.querySelector(".extra-msg").textContent = result.message;
       card.querySelector(".extra-msg").className =
         "form-msg " + (result.ok ? "ok" : "error");
@@ -149,11 +152,12 @@ function renderExtraBoard() {
   });
 
   root.querySelectorAll(".btn-reply-extra").forEach(function (btn) {
-    btn.addEventListener("click", function () {
+    btn.addEventListener("click", async function () {
       var card = btn.closest("[data-extra-id]");
       var id = card.getAttribute("data-extra-id");
       var reply = card.querySelector(".extra-reply").value;
-      var result = replyExtraOpinion(state, id, reply);
+      var result = await replyExtraOpinion(state, id, reply);
+      state = loadState();
       card.querySelector(".extra-msg").textContent = result.message;
       card.querySelector(".extra-msg").className =
         "form-msg " + (result.ok ? "ok" : "error");
@@ -1118,9 +1122,9 @@ function renderDecisionsHistory(editingDemandId, openClusterId) {
     .join("");
 }
 
-function onSaveDecision(e) {
+async function onSaveDecision(e) {
   e.preventDefault();
-  var result = saveProfessorDecision(state, {
+  var result = await saveProfessorDecision(state, {
     clusterId: $("dec-cluster").value,
     demandIds: getSelectedDecisionDemandIds(),
     status: $("dec-status").value,
@@ -1128,6 +1132,7 @@ function onSaveDecision(e) {
     reasonText: $("dec-reason-text").value,
     substituteCourseId: $("dec-substitute").value || null,
   });
+  state = loadState();
   if (!result.ok) {
     showToast(result.message, true);
     $("dec-save-msg").textContent = result.message;
@@ -1167,13 +1172,27 @@ function fillStatusOptions() {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
-  session = requireAuth("B");
-  if (!session) return;
-  state = loadState();
-  fillReasonCodes();
-  fillStatusOptions();
-  updateChrome();
-  renderProfessorDashboard();
+  requireAuth("B")
+    .then(function (authSession) {
+      if (!authSession) return null;
+      session = authSession;
+      return refreshSharedState();
+    })
+    .then(function (loaded) {
+      if (!loaded) return;
+      state = loaded;
+      fillReasonCodes();
+      fillStatusOptions();
+      updateChrome();
+      renderProfessorDashboard();
+      bindProfessorPage();
+    })
+    .catch(function (err) {
+      showToast(formatDbError(err), true);
+    });
+});
+
+function bindProfessorPage() {
 
   document.querySelectorAll(".tab-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -1186,27 +1205,44 @@ document.addEventListener("DOMContentLoaded", function () {
     $("cluster-detail").hidden = true;
   });
   $("btn-reset").addEventListener("click", function () {
+    if (!session || session.role !== ROLES.ADMIN) {
+      showToast("데이터 초기화는 관리자만 실행할 수 있습니다.", true);
+      return;
+    }
     if (!confirm("공유 가상 데이터를 초기화할까요?")) return;
-    state = resetState("B-reset");
-    updateChrome();
-    renderProfessorDashboard();
-    renderDecisionsHistory(null);
-    renderMetricsBoard();
-    renderExtraBoard();
-    showToast("공유 데이터가 초기화되었습니다.");
+    resetState("B-reset")
+      .then(function (next) {
+        state = next;
+        updateChrome();
+        renderProfessorDashboard();
+        renderDecisionsHistory(null);
+        renderMetricsBoard();
+        renderExtraBoard();
+        showToast("공유 데이터가 초기화되었습니다.");
+      })
+      .catch(function (err) {
+        state = loadState();
+        updateChrome();
+        showToast(formatDbError(err), true);
+      });
   });
   $("btn-refresh").addEventListener("click", function () {
-    state = loadState();
-    updateChrome();
-    renderProfessorDashboard();
-    renderDecisionsHistory();
-    renderMetricsBoard();
-    renderExtraBoard();
-    showToast("최신 공유 데이터를 불러왔습니다");
+    refreshSharedState()
+      .then(function (next) {
+        state = next;
+        updateChrome();
+        renderProfessorDashboard();
+        renderDecisionsHistory();
+        renderMetricsBoard();
+        renderExtraBoard();
+        showToast("최신 공유 데이터를 불러왔습니다");
+      })
+      .catch(function (err) {
+        showToast(formatDbError(err), true);
+      });
   });
   $("btn-logout").addEventListener("click", function () {
-    clearSession();
-    location.href = "login.html";
+    logoutAndRedirect();
   });
 
   $("dec-cluster").addEventListener("change", function () {
@@ -1261,18 +1297,19 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     });
 
-    historyRoot.addEventListener("submit", function (e) {
+    historyRoot.addEventListener("submit", async function (e) {
       var form = e.target.closest(".decision-edit-form");
       if (!form) return;
       e.preventDefault();
       var demandId = form.getAttribute("data-edit-demand-id");
       var clusterId = form.getAttribute("data-edit-cluster-id");
-      var result = updateDemandDecision(state, demandId, clusterId, {
+      var result = await updateDemandDecision(state, demandId, clusterId, {
         status: form.querySelector(".edit-status").value,
         reasonCode: form.querySelector(".edit-reason-code").value,
         substituteCourseId: form.querySelector(".edit-substitute").value || null,
         reasonText: form.querySelector(".edit-reason-text").value,
       });
+      state = loadState();
       var msg = form.querySelector(".edit-msg");
       if (!result.ok) {
         if (msg) {
@@ -1326,19 +1363,20 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  $("detail-reasons").addEventListener("click", function (e) {
+  $("detail-reasons").addEventListener("click", async function (e) {
     var btn = e.target.closest(".btn-move-cluster");
     if (!btn) return;
     var demandId = btn.getAttribute("data-move-demand-id");
     var row = btn.closest(".move-cluster-row");
     var select = row ? row.querySelector("select.move-cluster-select") : null;
     if (!select) return;
-    var result = moveDemandCluster(
+    var result = await moveDemandCluster(
       state,
       demandId,
       select.value,
       "B-professor-move"
     );
+    state = loadState();
     if (result.ok) {
       updateChrome();
       renderProfessorDashboard();
@@ -1367,8 +1405,12 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  subscribeSharedState(function (next) {
-    if (next.updatedAt === state.updatedAt) return;
+  subscribeSharedState(function (next, source, err) {
+    if (err) {
+      showToast(formatDbError(err), true);
+      return;
+    }
+    if (!state || next.updatedAt === state.updatedAt) return;
     state = next;
     updateChrome();
     if ($("panel-analysis").classList.contains("active")) renderProfessorDashboard();
@@ -1377,4 +1419,4 @@ document.addEventListener("DOMContentLoaded", function () {
     if ($("panel-extra").classList.contains("active")) renderExtraBoard();
     showToast("공유 데이터가 갱신되었습니다");
   });
-});
+}

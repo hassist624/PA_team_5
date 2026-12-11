@@ -203,7 +203,7 @@ function getClusterMoveOptions(demands) {
 }
 
 /** 수요 항목의 군집을 수동으로 이동하고 공유 상태에 저장 */
-function moveDemandCluster(state, demandId, targetClusterId, actor) {
+async function moveDemandCluster(state, demandId, targetClusterId, actor) {
   if (!demandId || !targetClusterId) {
     return { ok: false, message: "이동할 군집을 선택해 주세요." };
   }
@@ -218,7 +218,11 @@ function moveDemandCluster(state, demandId, targetClusterId, actor) {
     return { ok: false, message: "이미 해당 군집에 속해 있습니다." };
   }
   demand.manualClusterId = targetClusterId;
-  saveState(state, actor || "cluster-move");
+  try {
+    await saveState(state, actor || "cluster-move");
+  } catch (err) {
+    return { ok: false, message: formatDbError(err) };
+  }
   const meta = getClusterMeta(targetClusterId);
   return {
     ok: true,

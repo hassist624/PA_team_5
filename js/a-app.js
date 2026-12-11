@@ -118,10 +118,10 @@ function showFieldErrors(errors) {
   });
 }
 
-function onSubmitDemand(e) {
+async function onSubmitDemand(e) {
   e.preventDefault();
   clearFieldErrors();
-  var result = submitDemand(
+  var result = await submitDemand(
     state,
     {
       grade: $("field-grade").value,
@@ -131,6 +131,7 @@ function onSubmitDemand(e) {
     },
     session
   );
+  state = loadState();
   if (!result.ok) {
     showFieldErrors(result.errors);
     showToast(result.message, true);
@@ -440,7 +441,7 @@ function renderMine() {
     .join("");
 }
 
-function cancelMyDemand(demandId) {
+async function cancelMyDemand(demandId) {
   var demand = (state.demands || []).find(function (d) {
     return d.id === demandId;
   });
@@ -466,13 +467,15 @@ function cancelMyDemand(demandId) {
   demand.cancelled = true;
   demand.cancelledAt = new Date().toISOString();
   try {
-    saveState(state, "A-student-cancel");
+    await saveState(state, "A-student-cancel");
   } catch (err) {
-    demand.cancelled = false;
-    demand.cancelledAt = null;
-    showToast("저장에 실패했습니다. 잠시 후 다시 시도해 주세요.", true);
+    state = loadState();
+    updateChrome();
+    renderMine();
+    showToast(formatDbError(err), true);
     return;
   }
+  state = loadState();
   updateChrome();
   renderMine();
   showToast("신청을 취소했습니다. 내 신청 내역에 취소로 남습니다.");
@@ -589,16 +592,17 @@ function renderInbox() {
 
   root.innerHTML = html;
   root.querySelectorAll(".extra-opinion-form").forEach(function (form) {
-    form.addEventListener("submit", function (e) {
+    form.addEventListener("submit", async function (e) {
       e.preventDefault();
       var clusterId = form.getAttribute("data-cluster");
       var textarea = form.querySelector(".eo-content");
-      var result = submitExtraOpinion(
+      var result = await submitExtraOpinion(
         state,
         session,
         clusterId,
         textarea ? textarea.value : ""
       );
+      state = loadState();
       var msg = form.querySelector(".eo-msg");
       if (msg) {
         msg.textContent = result.message;
@@ -658,11 +662,25 @@ function fillCareerOptions() {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
-  session = requireAuth("A");
-  if (!session) return;
-  state = loadState();
-  fillCareerOptions();
-  updateChrome();
+  requireAuth("A")
+    .then(function (authSession) {
+      if (!authSession) return null;
+      session = authSession;
+      return refreshSharedState();
+    })
+    .then(function (loaded) {
+      if (!loaded) return;
+      state = loaded;
+      fillCareerOptions();
+      updateChrome();
+      bindStudentPage();
+    })
+    .catch(function (err) {
+      showToast(formatDbError(err), true);
+    });
+});
+
+function bindStudentPage() {
 
   document.querySelectorAll(".tab-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -701,25 +719,34 @@ document.addEventListener("DOMContentLoaded", function () {
   var refresh = $("btn-refresh");
   if (refresh) {
     refresh.addEventListener("click", function () {
-      state = loadState();
-      updateChrome();
-      renderActivePanel();
-      showToast("최신 공유 데이터를 불러왔습니다");
+      refreshSharedState()
+        .then(function (next) {
+          state = next;
+          updateChrome();
+          renderActivePanel();
+          showToast("최신 공유 데이터를 불러왔습니다");
+        })
+        .catch(function (err) {
+          showToast(formatDbError(err), true);
+        });
     });
   }
   var logout = $("btn-logout");
   if (logout) {
     logout.addEventListener("click", function () {
-      clearSession();
-      location.href = "login.html";
+      logoutAndRedirect();
     });
   }
 
-  subscribeSharedState(function (next) {
+  subscribeSharedState(function (next, source, err) {
+    if (err) {
+      showToast(formatDbError(err), true);
+      return;
+    }
     if (!state || next.updatedAt === state.updatedAt) return;
     state = next;
     updateChrome();
     renderActivePanel();
     showToast("공유 데이터가 갱신되었습니다");
   });
-});
+}

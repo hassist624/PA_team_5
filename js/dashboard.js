@@ -144,7 +144,7 @@ function buildPublicResultRows(state) {
  * - payload.demandIds가 비어 있거나 군집 내 유효 수요 전체와 같으면 군집 전체 결정으로 저장
  * - 일부 수요만 선택된 경우 선택한 모든 수요 항목에 개별 결정으로 일괄 저장
  */
-function saveProfessorDecision(state, payload) {
+async function saveProfessorDecision(state, payload) {
   const clusterId = payload.clusterId;
   const status = normalizeStatus(payload.status);
   const reasonCode = payload.reasonCode;
@@ -235,7 +235,11 @@ function saveProfessorDecision(state, payload) {
       }
     });
 
-    saveState(state, "B-professor");
+    try {
+      await saveState(state, "B-professor");
+    } catch (err) {
+      return { ok: false, message: formatDbError(err) };
+    }
     return {
       ok: true,
       message:
@@ -266,7 +270,11 @@ function saveProfessorDecision(state, payload) {
     });
   }
 
-  saveState(state, "B-professor");
+  try {
+    await saveState(state, "B-professor");
+  } catch (err) {
+    return { ok: false, message: formatDbError(err) };
+  }
   return {
     ok: true,
     message: "검토 결과가 저장되었습니다. 학생화면 결과 조회에 공개됩니다.",
@@ -276,7 +284,7 @@ function saveProfessorDecision(state, payload) {
 /**
  * 저장된 교수님 결정 수정 (「결정 내역·수정」 탭 전용)
  */
-function updateProfessorDecision(state, decisionId, payload) {
+async function updateProfessorDecision(state, decisionId, payload) {
   const target = (state.decisions || []).find(function (d) {
     return d.id === decisionId;
   });
@@ -320,7 +328,11 @@ function updateProfessorDecision(state, decisionId, payload) {
   target.substituteCourseId = substituteCourseId;
   target.updatedAt = new Date().toISOString();
 
-  saveState(state, "B-professor-edit");
+  try {
+    await saveState(state, "B-professor-edit");
+  } catch (err) {
+    return { ok: false, message: formatDbError(err) };
+  }
   return {
     ok: true,
     message: "결정 내역이 수정되었습니다. 학생·관리자 화면에 즉시 반영됩니다.",
@@ -333,7 +345,7 @@ function updateProfessorDecision(state, decisionId, payload) {
  * - 해당 demandId의 개별 결정이 있으면 갱신
  * - 군집 단위 결정만 있거나 미검토 상태면 해당 demandId의 개별 결정으로 저장하여 다른 항목에 영향을 주지 않음
  */
-function updateDemandDecision(state, demandId, clusterId, payload) {
+async function updateDemandDecision(state, demandId, clusterId, payload) {
   if (!demandId) {
     return { ok: false, message: "수정할 수요 항목을 찾을 수 없습니다." };
   }
@@ -394,7 +406,11 @@ function updateDemandDecision(state, demandId, clusterId, payload) {
     state.decisions.push(existing);
   }
 
-  saveState(state, "B-professor-edit");
+  try {
+    await saveState(state, "B-professor-edit");
+  } catch (err) {
+    return { ok: false, message: formatDbError(err) };
+  }
   return {
     ok: true,
     message: "결정 내용이 저장되었습니다. 학생·관리자 화면에 즉시 반영됩니다.",

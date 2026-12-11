@@ -34,7 +34,7 @@ function isApprovedDecision(status) {
  * 학생이 미반영(반려) 결과에 추가 의견 제출
  * 동일 로그인 + 동일 군집 1회
  */
-function submitExtraOpinion(state, sessionOrHash, clusterId, content) {
+async function submitExtraOpinion(state, sessionOrHash, clusterId, content) {
   var accountHash =
     typeof sessionOrHash === "string"
       ? sessionOrHash
@@ -124,7 +124,11 @@ function submitExtraOpinion(state, sessionOrHash, clusterId, content) {
   };
 
   state.extraOpinions.push(row);
-  saveState(state, "A-extra-opinion");
+  try {
+    await saveState(state, "A-extra-opinion");
+  } catch (err) {
+    return { ok: false, message: formatDbError(err) };
+  }
   return {
     ok: true,
     message: "추가 의견이 제출되었습니다. 교수 확인 후 「확인」으로 표시됩니다.",
@@ -188,7 +192,7 @@ function getMyExtraOpinions(state, accountHash) {
 }
 
 /** 교수 확인 처리 — 학생·교수·관리자 공통 표시용 플래그 */
-function confirmExtraOpinion(state, opinionId) {
+async function confirmExtraOpinion(state, opinionId) {
   var row = (state.extraOpinions || []).find(function (o) {
     return o.id === opinionId;
   });
@@ -200,7 +204,11 @@ function confirmExtraOpinion(state, opinionId) {
   }
   row.professorConfirmed = true;
   row.confirmedAt = new Date().toISOString();
-  saveState(state, "B-extra-confirm");
+  try {
+    await saveState(state, "B-extra-confirm");
+  } catch (err) {
+    return { ok: false, message: formatDbError(err) };
+  }
   return {
     ok: true,
     message: "확인 처리되었습니다. 학생·관리자 화면에도 「확인」으로 표시됩니다.",
@@ -209,7 +217,7 @@ function confirmExtraOpinion(state, opinionId) {
 }
 
 /** 교수 피드백(선택) */
-function replyExtraOpinion(state, opinionId, replyText) {
+async function replyExtraOpinion(state, opinionId, replyText) {
   var row = (state.extraOpinions || []).find(function (o) {
     return o.id === opinionId;
   });
@@ -230,7 +238,11 @@ function replyExtraOpinion(state, opinionId, replyText) {
     row.professorConfirmed = true;
     row.confirmedAt = row.repliedAt;
   }
-  saveState(state, "B-extra-reply");
+  try {
+    await saveState(state, "B-extra-reply");
+  } catch (err) {
+    return { ok: false, message: formatDbError(err) };
+  }
   return {
     ok: true,
     message: "피드백이 저장되었고 확인 처리되었습니다.",

@@ -26,7 +26,7 @@
               id="school-id"
               type="text"
               autocomplete="username"
-              placeholder="등록된 학교 아이디"
+              placeholder="학번, 아이디 또는 이메일"
             />
             <div class="field-error" id="err-schoolId"></div>
           </div>
@@ -55,20 +55,40 @@
         </form>
 
         <aside class="card-soft" style="margin-top: 1rem">
-          <strong>실습용 등록 계정 (가상)</strong>
+          <strong>실습용 등록 계정</strong>
           <ul class="hint-list">
-            <li>학생 → 학생화면 · <code>202211111</code> / <code>student1</code></li>
-            <li>교수 → 교수화면 · <code>prof01</code> / <code>prof01</code></li>
-            <li>관리자 → 관리자화면 · <code>admin</code> / <code>admin123</code></li>
+            <li>
+              학생 1 → 학생화면 · <code>202211111</code>
+              (<code>student1@gachon.test</code>) / <code>student1234!</code>
+            </li>
+            <li>
+              학생 2 → 학생화면 · <code>202211222</code>
+              (<code>student2@gachon.test</code>) / <code>student1234!</code>
+            </li>
+            <li>
+              학생 3 → 학생화면 · <code>202211333</code>
+              (<code>student3@gachon.test</code>) / <code>student1234!</code>
+            </li>
+            <li>
+              교수님 → 교수화면 · <code>prof01</code>
+              (<code>prof01@gachon.test</code>) / <code>prof1234!</code>
+            </li>
+            <li>
+              조교님(관리자) → 관리자화면 · <code>admin</code>
+              (<code>admin@gachon.test</code>) / <code>admin1234!</code>
+            </li>
           </ul>
           <p class="muted" style="margin: 0.6rem 0 0">
-            학생·교수는 서로 다른 화면으로 이동할 수 없습니다.
+            아이디만 입력해도 위 이메일로 로그인합니다. 이메일 직접 입력도
+            됩니다. 학생·교수는 서로 다른 화면으로 이동할 수 없습니다.
           </p>
         </aside>
       </section>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-config.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/login-app.js"></script>
   </body>

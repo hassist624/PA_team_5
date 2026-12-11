@@ -231,6 +231,8 @@
     >
       군집 이동이 완료되었습니다.
     </div>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-config.js"></script>
     <script src="js/data.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/storage.js"></script>
@@ -805,7 +807,7 @@
         renderAdminMetrics(state);
       }
 
-      function deleteDemand(id) {
+      async function deleteDemand(id) {
         var message =
           "해당 수요(" + id + ")를 삭제할까요? 학생·교수 화면에도 반영됩니다.";
         if (!confirm(message)) {
@@ -827,12 +829,18 @@
           setAdminStatus("이미 없는 수요입니다. 목록을 다시 불러왔습니다.", true);
           return;
         }
-        saveState(state, "ADMIN-assistant");
+        try {
+          await saveState(state, "ADMIN-assistant");
+        } catch (err) {
+          showAdminState(loadState());
+          setAdminStatus(formatDbError(err), true);
+          return;
+        }
         showAdminState(loadState());
         setAdminStatus(id + " 수요를 삭제했습니다. 학생·교수 화면에도 반영됩니다.");
       }
 
-      function deleteExtraOpinion(id) {
+      async function deleteExtraOpinion(id) {
         var message =
           "해당 추가 의견(" + id + ")을 삭제할까요? 학생·교수 화면에도 반영됩니다.";
         if (!confirm(message)) {
@@ -854,14 +862,33 @@
           setAdminStatus("이미 없는 추가 의견입니다. 목록을 다시 불러왔습니다.", true);
           return;
         }
-        saveState(state, "ADMIN-assistant");
+        try {
+          await saveState(state, "ADMIN-assistant");
+        } catch (err) {
+          showAdminState(loadState());
+          setAdminStatus(formatDbError(err), true);
+          return;
+        }
         showAdminState(loadState());
         setAdminStatus(id + " 추가 의견을 삭제했습니다. 학생·교수 화면에도 반영됩니다.");
       }
 
       document.addEventListener("DOMContentLoaded", function () {
-        var session = requireAuth("ADMIN");
-        if (!session) return;
+        requireAuth("ADMIN")
+          .then(function (session) {
+            if (!session) return null;
+            return refreshSharedState();
+          })
+          .then(function (loaded) {
+            if (!loaded) return;
+            bindAdminPage(loaded);
+          })
+          .catch(function (err) {
+            setAdminStatus(formatDbError(err), true);
+          });
+      });
+
+      function bindAdminPage(initialState) {
 
         document.querySelectorAll(".tab-btn").forEach(function (btn) {
           btn.addEventListener("click", function () {
@@ -870,13 +897,18 @@
         });
 
         document.getElementById("hub-logout").onclick = function () {
-          clearSession();
-          location.href = "login.html";
+          logoutAndRedirect();
         };
 
         document.getElementById("hub-refresh").onclick = function () {
-          showAdminState(loadState());
-          setAdminStatus("최신 공유 데이터를 불러왔습니다.");
+          refreshSharedState()
+            .then(function (next) {
+              showAdminState(next);
+              setAdminStatus("최신 공유 데이터를 불러왔습니다.");
+            })
+            .catch(function (err) {
+              setAdminStatus(formatDbError(err), true);
+            });
         };
 
         document.getElementById("hub-reset").onclick = function () {
@@ -884,8 +916,15 @@
             setAdminStatus("초기화를 취소했습니다. 데이터는 그대로입니다.");
             return;
           }
-          showAdminState(resetState("ADMIN-assistant"));
-          setAdminStatus("공유 데이터가 처음 상태로 되돌아갔습니다.");
+          resetState("ADMIN-assistant")
+            .then(function (next) {
+              showAdminState(next);
+              setAdminStatus("공유 데이터가 처음 상태로 되돌아갔습니다.");
+            })
+            .catch(function (err) {
+              showAdminState(loadState());
+              setAdminStatus(formatDbError(err), true);
+            });
         };
 
         document.getElementById("hub-clear-all").onclick = function () {
@@ -922,28 +961,33 @@
             improved: (Number(prevArchived.improved) || 0) + curImproved,
           };
 
-          var emptyState = {
-            demands: [],
-            decisions: [],
-            feedbacks: [],
-            feedbackSeq: 0,
-            extraOpinions: [],
-            extraOpinionSeq: 0,
-            demandSeq: 0,
-            decisionSeq: 0,
-            archivedMetrics: nextArchived,
-          };
-          saveState(emptyState, "ADMIN-assistant");
-          showAdminState(loadState());
-          setAdminStatus(
-            "수요·결정·추가 의견을 모두 비웠습니다. 이전 현황·이행률 누적(" +
-              nextArchived.total +
-              "건)은 유지됩니다."
-          );
+          clearSharedData(nextArchived, "ADMIN-assistant")
+            .then(function (next) {
+              showAdminState(next);
+              setAdminStatus(
+                "수요·결정·추가 의견을 모두 비웠습니다. 이전 현황·이행률 누적(" +
+                  nextArchived.total +
+                  "건)은 유지됩니다."
+              );
+            })
+            .catch(function (err) {
+              showAdminState(loadState());
+              setAdminStatus(formatDbError(err), true);
+            });
         };
 
         document.getElementById("hub-backup").onclick = function () {
-          var current = loadState();
+          refreshSharedState()
+            .then(function (current) {
+              showAdminState(current);
+              downloadAdminBackup(current);
+            })
+            .catch(function (err) {
+              setAdminStatus(formatDbError(err), true);
+            });
+        };
+
+        function downloadAdminBackup(current) {
           var json = JSON.stringify(current, null, 2);
           var filename = "pa-backup-" + formatBackupTimestamp(new Date()) + ".json";
           var blob = new Blob([json], { type: "application/json;charset=utf-8" });
@@ -981,14 +1025,19 @@
                 ) {
                   throw new Error("invalid");
                 }
-                var restored = migrateState(parsed);
-                saveState(restored, "ADMIN-restore");
-                showAdminState(loadState());
-                setAdminStatus(
-                  "백업 파일(" +
-                    file.name +
-                    ")을 복원했습니다. 학생·교수 화면에도 반영됩니다."
-                );
+                restoreSharedState(parsed, "ADMIN-restore")
+                  .then(function (next) {
+                    showAdminState(next);
+                    setAdminStatus(
+                      "백업 파일(" +
+                        file.name +
+                        ")을 복원했습니다. 학생·교수 화면에도 반영됩니다."
+                    );
+                  })
+                  .catch(function (err) {
+                    showAdminState(loadState());
+                    setAdminStatus(formatDbError(err), true);
+                  });
               } catch (err) {
                 setAdminStatus(
                   "올바른 백업 JSON 파일이 아닙니다. 복원에 실패했습니다.",
@@ -1012,7 +1061,7 @@
           renderAdminDemands(adminState || loadState());
           setAdminStatus("검색 조건을 초기화했습니다.");
         };
-        document.getElementById("demand-table").addEventListener("click", function (event) {
+        document.getElementById("demand-table").addEventListener("click", async function (event) {
           var moveBtn = event.target.closest("button[data-move-demand-id]");
           if (moveBtn) {
             var demandId = moveBtn.getAttribute("data-move-demand-id");
@@ -1020,7 +1069,7 @@
             var select = row ? row.querySelector("select.move-cluster-select") : null;
             if (!select) return;
             var currentState = loadState();
-            var result = moveDemandCluster(
+            var result = await moveDemandCluster(
               currentState,
               demandId,
               select.value,
@@ -1059,12 +1108,16 @@
         });
 
         /* 학생·교수 화면에서 저장하면 이 화면도 다시 읽습니다. */
-        subscribeSharedState(function (nextState) {
+        subscribeSharedState(function (nextState, source, err) {
+          if (err) {
+            setAdminStatus(formatDbError(err), true);
+            return;
+          }
           showAdminState(nextState);
         });
 
-        showAdminState(loadState());
-      });
+        showAdminState(initialState);
+      }
     </script>
   </body>
 </html>

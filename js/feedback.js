@@ -30,7 +30,7 @@ function validateFeedback(payload) {
 /**
  * 동일 로그인 + 동일 군집 1회만, 그리고 본인 제출 수요가 있을 때만 허용
  */
-function submitFeedback(state, accountHash, clusterId, payload) {
+async function submitFeedback(state, accountHash, clusterId, payload) {
   if (!accountHash) {
     return { ok: false, message: "로그인이 필요합니다." };
   }
@@ -87,7 +87,11 @@ function submitFeedback(state, accountHash, clusterId, payload) {
   };
 
   state.feedbacks.push(row);
-  saveState(state, "A-feedback");
+  try {
+    await saveState(state, "A-feedback");
+  } catch (err) {
+    return { ok: false, message: formatDbError(err) };
+  }
   return {
     ok: true,
     message: "익명 만족도·재의견이 제출되었습니다. 교수화면에서 확인할 수 있습니다.",
