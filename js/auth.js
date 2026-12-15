@@ -28,6 +28,9 @@ const EMAIL_BY_SCHOOL_ID = {
   "202211111": "student1@gachon.test",
   "202211222": "student2@gachon.test",
   "202211333": "student3@gachon.test",
+  "202211444": "student4@gachon.test",
+  "202211555": "student5@gachon.test",
+  "202211666": "student6@gachon.test",
   prof01: "prof01@gachon.test",
   admin: "admin@gachon.test",
 };
@@ -39,6 +42,9 @@ const SCHOOL_DIRECTORY = [
   { schoolId: "202211111", name: "재학생 1", role: ROLES.STUDENT },
   { schoolId: "202211222", name: "재학생 2", role: ROLES.STUDENT },
   { schoolId: "202211333", name: "재학생 3", role: ROLES.STUDENT },
+  { schoolId: "202211444", name: "재학생 4", role: ROLES.STUDENT },
+  { schoolId: "202211555", name: "재학생 5", role: ROLES.STUDENT },
+  { schoolId: "202211666", name: "재학생 6", role: ROLES.STUDENT },
   { schoolId: "prof01", name: "담당 교수님 1", role: ROLES.PROFESSOR },
   { schoolId: "admin", name: "학과 관리자", role: ROLES.ADMIN },
 ];
