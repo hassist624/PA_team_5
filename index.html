@@ -60,11 +60,8 @@
           <button type="button" class="btn btn-ghost" id="hub-refresh">
             새로고침
           </button>
-          <button type="button" class="btn btn-ghost" id="hub-reset">
-            데이터 초기화
-          </button>
           <button type="button" class="btn btn-ghost" id="hub-clear-all">
-            데이터 완전 초기화
+            데이터 초기화
           </button>
           <button type="button" class="btn btn-ghost" id="hub-backup">
             데이터 백업
@@ -1117,84 +1114,87 @@
             });
         };
 
-        document.getElementById("hub-reset").onclick = function () {
-          if (!confirm("공유 가상 데이터를 초기화할까요?")) {
-            setAdminStatus("초기화를 취소했습니다. 데이터는 그대로입니다.");
-            return;
-          }
-          resetState("ADMIN-assistant")
-            .then(function (next) {
-              showAdminState(next);
-              setAdminStatus("공유 데이터가 처음 상태로 되돌아갔습니다.");
-            })
-            .catch(function (err) {
-              showAdminState(loadState());
-              setAdminStatus(formatDbError(err), true);
-            });
-        };
-
         document.getElementById("hub-clear-all").onclick = function () {
           if (
             !confirm(
-              "모든 수요·결정·추가 의견을 완전히 비울까요?\n(현황·이행률의 이전 누적 건수와 비율은 그대로 유지되며 학생·교수 화면에도 반영됩니다)"
+              "모든 수요·결정·추가 의견·추후 개편 요약을 비울까요?\n(초기화 직전 현재 데이터의 백업 JSON 파일이 자동으로 다운로드되며, 현황·이행률 누적 수치는 유지됩니다)"
             )
           ) {
             setAdminStatus("완전 초기화를 취소했습니다. 데이터는 그대로입니다.");
             return;
           }
-          /* 현재 유효 수요의 이행률 수치를 archivedMetrics에 누적 합산한 뒤 목록만 비웁니다. */
-          var current = loadState();
-          var prevArchived = current.archivedMetrics || {
-            total: 0,
-            reviewed: 0,
-            improved: 0,
-          };
-          var curDemands = getActiveDemands(current.demands);
-          var curReviewed = 0;
-          var curImproved = 0;
-          curDemands.forEach(function (d) {
-            var dec = findDecisionForDemand(current.decisions || [], d);
-            if (!dec) return;
-            var st = normalizeStatus(dec.status);
-            curReviewed += 1;
-            if (st === DECISION_STATUS.OPEN || st === DECISION_STATUS.REVISE) {
-              curImproved += 1;
-            }
-          });
-          var nextArchived = {
-            total: (Number(prevArchived.total) || 0) + curDemands.length,
-            reviewed: (Number(prevArchived.reviewed) || 0) + curReviewed,
-            improved: (Number(prevArchived.improved) || 0) + curImproved,
-          };
-
-          clearSharedData(nextArchived, "ADMIN-assistant")
-            .then(function (next) {
-              showAdminState(next);
+          var backedUp = false;
+          Promise.all([refreshSharedState(), fetchAllCurriculumSummaries()])
+            .then(function (results) {
+              var current = results[0];
+              var summaries = results[1];
+              downloadAdminBackup(current, summaries);
+              backedUp = true;
+              /* 현재 유효 수요의 이행률 수치를 archivedMetrics에 누적 합산한 뒤 목록만 비웁니다. */
+              var prevArchived = current.archivedMetrics || {
+                total: 0,
+                reviewed: 0,
+                improved: 0,
+              };
+              var curDemands = getActiveDemands(current.demands);
+              var curReviewed = 0;
+              var curImproved = 0;
+              curDemands.forEach(function (d) {
+                var dec = findDecisionForDemand(current.decisions || [], d);
+                if (!dec) return;
+                var st = normalizeStatus(dec.status);
+                curReviewed += 1;
+                if (st === DECISION_STATUS.OPEN || st === DECISION_STATUS.REVISE) {
+                  curImproved += 1;
+                }
+              });
+              var nextArchived = {
+                total: (Number(prevArchived.total) || 0) + curDemands.length,
+                reviewed: (Number(prevArchived.reviewed) || 0) + curReviewed,
+                improved: (Number(prevArchived.improved) || 0) + curImproved,
+              };
+              return clearSharedData(nextArchived, "ADMIN-assistant").then(function (next) {
+                return { next: next, nextArchived: nextArchived };
+              });
+            })
+            .then(function (result) {
+              adminCurriculumSummaries = [];
+              showAdminState(result.next);
+              refreshAdminSummaries();
               setAdminStatus(
-                "수요·결정·추가 의견을 모두 비웠습니다. 이전 현황·이행률 누적(" +
-                  nextArchived.total +
+                "수요·결정·추가 의견·추후 개편 요약을 모두 비웠습니다. 이전 현황·이행률 누적(" +
+                  result.nextArchived.total +
                   "건)은 유지됩니다."
               );
             })
             .catch(function (err) {
               showAdminState(loadState());
-              setAdminStatus(formatDbError(err), true);
+              setAdminStatus(
+                backedUp
+                  ? formatDbError(err)
+                  : "백업을 만들지 못해 완전 초기화를 중단했습니다. " + formatDbError(err),
+                true
+              );
             });
         };
 
         document.getElementById("hub-backup").onclick = function () {
-          refreshSharedState()
-            .then(function (current) {
-              showAdminState(current);
-              downloadAdminBackup(current);
+          Promise.all([refreshSharedState(), fetchAllCurriculumSummaries()])
+            .then(function (results) {
+              showAdminState(results[0]);
+              downloadAdminBackup(results[0], results[1]);
             })
             .catch(function (err) {
               setAdminStatus(formatDbError(err), true);
             });
         };
 
-        function downloadAdminBackup(current) {
-          var json = JSON.stringify(current, null, 2);
+        function downloadAdminBackup(current, summaries) {
+          var payload = Object.assign({}, current || {}, {
+            curriculumSummaries: Array.isArray(summaries) ? summaries : [],
+            backedUpAt: new Date().toISOString(),
+          });
+          var json = JSON.stringify(payload, null, 2);
           var filename = "pa-backup-" + formatBackupTimestamp(new Date()) + ".json";
           var blob = new Blob([json], { type: "application/json;charset=utf-8" });
           var url = URL.createObjectURL(blob);
@@ -1208,7 +1208,7 @@
             URL.revokeObjectURL(url);
           }, 500);
           setAdminStatus("데이터 백업 파일(" + filename + ")을 다운로드했습니다.");
-        };
+        }
 
         var restoreFileInput = document.getElementById("hub-restore-file");
         document.getElementById("hub-restore").onclick = function () {
@@ -1231,9 +1231,34 @@
                 ) {
                   throw new Error("invalid");
                 }
+                var opinionCount = Array.isArray(parsed.extraOpinions)
+                  ? parsed.extraOpinions.length
+                  : 0;
+                var summaryCount = Array.isArray(parsed.curriculumSummaries)
+                  ? parsed.curriculumSummaries.length
+                  : 0;
+                if (
+                  !confirm(
+                    "선택한 백업 파일(" +
+                      file.name +
+                      ")로 현재 데이터를 덮어쓸까요?\n(수요 " +
+                      parsed.demands.length +
+                      "건 · 결정 " +
+                      parsed.decisions.length +
+                      "건 · 추가 의견 " +
+                      opinionCount +
+                      "건 · 개편 요약 " +
+                      summaryCount +
+                      "건)"
+                  )
+                ) {
+                  setAdminStatus("백업 복원을 취소했습니다.");
+                  return;
+                }
                 restoreSharedState(parsed, "ADMIN-restore")
                   .then(function (next) {
                     showAdminState(next);
+                    refreshAdminSummaries();
                     setAdminStatus(
                       "백업 파일(" +
                         file.name +

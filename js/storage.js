@@ -89,10 +89,6 @@ function cloneState(state) {
   return JSON.parse(JSON.stringify(state));
 }
 
-function isSeedAuthor(name) {
-  return String(name || "").trim() === "시드 데이터";
-}
-
 function isUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     String(value || "")
@@ -148,48 +144,18 @@ function contentStamp(state) {
 
 function getDefaultState() {
   return {
-    demands: JSON.parse(JSON.stringify(SEED_DEMANDS)).map(normalizeDemandSeed),
-    decisions: JSON.parse(JSON.stringify(SEED_DECISIONS)).map(function (d) {
-      return Object.assign({}, d, { status: normalizeStatus(d.status) });
-    }),
+    demands: [],
+    decisions: [],
     feedbacks: [],
     feedbackSeq: 0,
-    extraOpinions: JSON.parse(JSON.stringify(SEED_EXTRA_OPINIONS)).map(
-      normalizeExtraOpinionSeed
-    ),
-    extraOpinionSeq: SEED_EXTRA_OPINIONS.length,
-    demandSeq: SEED_DEMANDS.length,
-    decisionSeq: SEED_DECISIONS.length,
+    extraOpinions: [],
+    extraOpinionSeq: 0,
+    demandSeq: 0,
+    decisionSeq: 0,
     archivedMetrics: emptyArchivedMetrics(),
     updatedAt: Date.now(),
     lastActor: "system",
   };
-}
-
-function normalizeDemandSeed(d) {
-  return {
-    id: d.id,
-    grade: d.grade,
-    career: d.career,
-    subject: d.subject,
-    reason: d.reason,
-    authorName: d.authorName || "시드 데이터",
-    schoolId: d.schoolId || "",
-    accountHash: d.accountHash || null,
-    ownerId: d.ownerId || null,
-    createdAt: d.createdAt,
-    cancelled: !!d.cancelled,
-    cancelledAt: d.cancelledAt || null,
-    manualClusterId: d.manualClusterId || null,
-  };
-}
-
-function normalizeExtraOpinionSeed(o) {
-  var copy = Object.assign({}, o);
-  delete copy.anonId;
-  if (!copy.authorName) copy.authorName = "시드 데이터";
-  if (copy.schoolId == null) copy.schoolId = "";
-  return copy;
 }
 
 function migrateState(parsed) {
@@ -245,7 +211,6 @@ function migrateState(parsed) {
 }
 
 function demandFromRow(row) {
-  var authorName = row.author_name || "시드 데이터";
   var ownerId = row.owner_id || null;
   return {
     id: row.id,
@@ -253,10 +218,10 @@ function demandFromRow(row) {
     career: row.career,
     subject: row.subject,
     reason: row.reason,
-    authorName: authorName,
+    authorName: row.author_name || "",
     schoolId: row.school_id || "",
     ownerId: ownerId,
-    accountHash: isSeedAuthor(authorName) ? "SEED" : ownerId,
+    accountHash: ownerId,
     createdAt: row.created_at,
     cancelled: !!row.cancelled,
     cancelledAt: row.cancelled_at || null,
@@ -278,15 +243,14 @@ function decisionFromRow(row) {
 }
 
 function opinionFromRow(row) {
-  var authorName = row.author_name || "시드 데이터";
   var ownerId = row.owner_id || null;
   return {
     id: row.id,
     clusterId: row.cluster_id,
     decisionId: row.decision_id || null,
     ownerId: ownerId,
-    accountHash: isSeedAuthor(authorName) ? "SEED" : ownerId,
-    authorName: authorName,
+    accountHash: ownerId,
+    authorName: row.author_name || "",
     schoolId: row.school_id || "",
     content: row.content,
     createdAt: row.created_at,
@@ -431,6 +395,47 @@ async function deleteAllSharedRows() {
   throwIfError(decisions);
   var demands = await client.from("demands").delete().neq("id", "");
   throwIfError(demands);
+}
+
+var CURRICULUM_SUMMARY_COLUMNS =
+  "id, semester, cluster_id, cluster_name, demand_id, subject, status, reason_text, substitute_name, is_manual, created_at, updated_at";
+
+async function fetchAllCurriculumSummaries() {
+  var res = await getSupabase()
+    .from("curriculum_summaries")
+    .select(CURRICULUM_SUMMARY_COLUMNS)
+    .order("created_at", { ascending: true });
+  throwIfError(res);
+  return res.data || [];
+}
+
+function curriculumSummaryWritePayload(row) {
+  return {
+    id: row.id,
+    semester: row.semester,
+    cluster_id: row.cluster_id || null,
+    cluster_name: row.cluster_name || null,
+    demand_id: row.demand_id || null,
+    subject: row.subject,
+    status: row.status,
+    reason_text: row.reason_text,
+    substitute_name: row.substitute_name || null,
+    is_manual: !!row.is_manual,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+async function restoreCurriculumSummaries(rows) {
+  var client = getSupabase();
+  var deleted = await client.from("curriculum_summaries").delete().neq("id", "");
+  throwIfError(deleted);
+  var list = rows || [];
+  if (!list.length) return;
+  var inserted = await client
+    .from("curriculum_summaries")
+    .insert(list.map(curriculumSummaryWritePayload));
+  throwIfError(inserted);
 }
 
 async function persistDiff(previous, next, preserveOwner) {
@@ -643,35 +648,17 @@ async function saveState(state, actor) {
   }
 }
 
-async function resetState(actor) {
-  stateEpoch += 1;
-  markLocalWrite();
-  try {
-    await upsertArchivedMetrics(emptyArchivedMetrics());
-    await deleteAllSharedRows();
-    var seed = getDefaultState();
-    await insertAllRows(seed, false);
-    var refreshed = await refreshSharedState();
-    refreshed.lastActor = actor || "reset";
-    broadcastSync(refreshed);
-    return refreshed;
-  } catch (err) {
-    stateEpoch += 1;
-    try {
-      await refreshSharedState();
-    } catch (refreshErr) {
-      /* 저장 오류를 우선 전달합니다. */
-    }
-    throw err;
-  }
-}
-
 async function clearSharedData(archivedMetrics, actor) {
   stateEpoch += 1;
   markLocalWrite();
   try {
     await upsertArchivedMetrics(archivedMetrics);
     await deleteAllSharedRows();
+    var summaries = await getSupabase()
+      .from("curriculum_summaries")
+      .delete()
+      .neq("id", "");
+    throwIfError(summaries);
     var refreshed = await refreshSharedState();
     refreshed.lastActor = actor || "clear";
     broadcastSync(refreshed);
@@ -695,6 +682,9 @@ async function restoreSharedState(parsed, actor) {
     await upsertArchivedMetrics(restored.archivedMetrics);
     await deleteAllSharedRows();
     await insertAllRows(restored, true);
+    if (Array.isArray(parsed.curriculumSummaries)) {
+      await restoreCurriculumSummaries(parsed.curriculumSummaries);
+    }
     var refreshed = await refreshSharedState();
     refreshed.lastActor = actor || "ADMIN-restore";
     broadcastSync(refreshed);

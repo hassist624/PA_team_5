@@ -33,8 +33,6 @@ function updateChrome() {
   $("completion-rate").textContent = String(metrics.reviewRate);
   // 교수는 학생화면·관리자화면 이동 불가. 관리자만 관리자화면 링크 표시.
   $("link-admin").hidden = session.role !== ROLES.ADMIN;
-  var resetBtn = $("btn-reset");
-  if (resetBtn) resetBtn.hidden = session.role !== ROLES.ADMIN;
 
   var unconfirmed = countUnconfirmedExtraOpinions(state);
   var badge = $("extra-badge");
@@ -2213,29 +2211,6 @@ function bindProfessorPage() {
   $("decision-form").addEventListener("submit", onSaveDecision);
   $("btn-close-detail").addEventListener("click", function () {
     $("cluster-detail").hidden = true;
-  });
-  $("btn-reset").addEventListener("click", function () {
-    if (!session || session.role !== ROLES.ADMIN) {
-      showToast("데이터 초기화는 관리자만 실행할 수 있습니다.", true);
-      return;
-    }
-    if (!confirm("공유 가상 데이터를 초기화할까요?")) return;
-    resetState("B-reset")
-      .then(function (next) {
-        state = next;
-        updateChrome();
-        renderProfessorDashboard();
-        renderDecisionsHistory(null);
-        renderMetricsBoard();
-        renderSummary();
-        renderExtraBoard();
-        showToast("공유 데이터가 초기화되었습니다.");
-      })
-      .catch(function (err) {
-        state = loadState();
-        updateChrome();
-        showToast(formatDbError(err), true);
-      });
   });
   $("btn-refresh").addEventListener("click", function () {
     refreshSharedState()
