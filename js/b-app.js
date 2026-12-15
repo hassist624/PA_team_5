@@ -56,7 +56,7 @@ function switchTab(tabId) {
   if (tabId === "metrics") renderMetricsBoard();
   if (tabId === "analysis") renderProfessorDashboard();
   if (tabId === "decisions") renderDecisionsHistory();
-  if (tabId === "summary") renderSummary();
+  if (tabId === "summary") reloadCurriculumSummaries();
   if (tabId === "extra") renderExtraBoard();
 }
 
@@ -235,11 +235,6 @@ function renderMetricsBoard() {
       title: "의견검토 및 결과공개율",
       rate: m.reviewRate,
       detail: m.reviewed + "/" + m.total + "건",
-    },
-    {
-      title: "개선 조치율",
-      rate: m.improveRate,
-      detail: m.improved + "/" + m.total + "건",
     },
   ];
 
@@ -1238,100 +1233,632 @@ function renderDecisionsHistory(editingDemandId, openClusterId) {
     .join("");
 }
 
-function renderSummary() {
-  var root = $("summary-cards");
-  if (!root) return;
-  var semesterEl = $("summary-semester");
-  var semester = semesterEl ? semesterEl.value : "ALL";
+var curriculumSummaries = [];
+var curriculumSummariesReady = false;
+var summaryEditId = null;
+var summarySaving = false;
 
-  var activeDemands = getActiveDemands(state.demands).filter(function (d) {
-    return matchesSemester(d, semester);
-  });
-  var summaries = buildClusterSummaries(activeDemands);
-  var entries = [];
+function summaryFromRow(row) {
+  return {
+    id: row.id,
+    semester: row.semester || "",
+    subject: row.subject || "",
+    status: normalizeStatus(row.status || ""),
+    reasonText: row.reason_text || "",
+    substituteName: row.substitute_name || "",
+    clusterId: row.cluster_id || "",
+    clusterName: row.cluster_name || "",
+    demandId: row.demand_id || "",
+    isManual: !!row.is_manual,
+  };
+}
 
-  summaries.forEach(function (cluster) {
-    var demands = getClusterDemands(activeDemands, cluster.id);
-    var groups = {};
-    var order = [];
+function semesterOptionLabel(key) {
+  var found = getAvailableSemesters().filter(function (opt) {
+    return opt.key === key;
+  })[0];
+  return found ? found.label : key || "-";
+}
 
-    demands.forEach(function (d) {
-      var dec = findDecisionForDemand(state.decisions || [], d);
-      if (!dec) return;
-      var st = normalizeStatus(dec.status);
-      if (st !== DECISION_STATUS.OPEN && st !== DECISION_STATUS.REVISE) return;
-      var key = [
-        st,
-        dec.reasonCode || "",
-        dec.reasonText || "",
-        dec.substituteCourseId || "",
-      ].join("|");
-      if (!groups[key]) {
-        var sub = getCourseById(dec.substituteCourseId);
-        groups[key] = {
-          clusterName: cluster.name,
-          status: st,
-          subjects: [],
-          reasonLabel: reasonLabel(dec.reasonCode),
-          reasonText: dec.reasonText || "",
-          substituteName: sub ? courseDisplayName(sub) : "",
-        };
-        order.push(key);
-      }
-      if (d.subject && groups[key].subjects.indexOf(d.subject) === -1) {
-        groups[key].subjects.push(d.subject);
-      }
-    });
-
-    order.forEach(function (k) {
-      entries.push(groups[k]);
-    });
-  });
-
-  if (!entries.length) {
-    root.innerHTML =
-      '<p class="empty-block">아직 다음 학기 개설 또는 개편으로 확정된 교과목이 없습니다.</p>';
-    return;
-  }
-
-  root.innerHTML = entries
-    .map(function (entry) {
-      var summaryLine =
-        entry.status === DECISION_STATUS.OPEN
-          ? "「" +
-            entry.clusterName +
-            "」 수요가 다음 학기 신규 교과목 개설로 확정되었습니다."
-          : "「" +
-            entry.clusterName +
-            "」 수요가 다음 학기 기존 교과목 개편으로 반영될 예정입니다.";
-      var subHtml = entry.substituteName
-        ? '<p class="muted" style="margin:0.35rem 0 0"><strong>대체·연계 수강 안내:</strong> ' +
-          escapeHtml(entry.substituteName) +
-          "</p>"
-        : "";
+function concreteSemesterOptionsHtml(selected) {
+  return getAvailableSemesters()
+    .filter(function (opt) {
+      return opt.key !== "ALL";
+    })
+    .map(function (opt) {
       return (
-        '<article class="result-card">' +
-        "<header><div><h3>" +
-        escapeHtml(entry.clusterName) +
-        '</h3><p class="muted">대상 과목명: ' +
-        escapeHtml(entry.subjects.join(", ") || "-") +
-        "</p></div>" +
-        '<span class="badge ok">' +
-        escapeHtml(entry.status) +
-        "</span></header>" +
-        '<p style="margin:0 0 0.45rem;font-weight:600">' +
-        escapeHtml(summaryLine) +
-        "</p>" +
-        '<p style="margin:0"><strong>교수 공식 사유:</strong> ' +
-        escapeHtml(entry.reasonLabel) +
-        " — " +
-        escapeHtml(entry.reasonText) +
-        "</p>" +
-        subHtml +
-        "</article>"
+        '<option value="' +
+        escapeHtml(opt.key) +
+        '"' +
+        (opt.key === selected ? " selected" : "") +
+        ">" +
+        escapeHtml(opt.label) +
+        "</option>"
       );
     })
     .join("");
+}
+
+function defaultConcreteSemester() {
+  var filter = $("summary-semester");
+  if (filter && filter.value && filter.value !== "ALL") return filter.value;
+  var options = getAvailableSemesters().filter(function (opt) {
+    return opt.key !== "ALL";
+  });
+  return options.length ? options[options.length - 1].key : "2026-2";
+}
+
+function fillConcreteSemesterSelect(el, selected) {
+  if (!el) return;
+  var value = selected || el.value;
+  if (!value || value === "ALL") value = defaultConcreteSemester();
+  el.innerHTML = concreteSemesterOptionsHtml(value);
+  el.value = value;
+}
+
+function listOpenDecisionClusters() {
+  var semesterEl = $("summary-semester");
+  var semester = semesterEl ? semesterEl.value : "ALL";
+  var active = getActiveDemands(state && state.demands).filter(function (demand) {
+    return matchesSemester(demand, semester);
+  });
+  return buildClusterSummaries(active)
+    .map(function (cluster) {
+      var demands = getClusterDemands(active, cluster.id).filter(function (demand) {
+        var decision = findDecisionForDemand(state.decisions || [], demand);
+        if (!decision) return false;
+        var status = normalizeStatus(decision.status);
+        return status === DECISION_STATUS.OPEN || status === DECISION_STATUS.REVISE;
+      });
+      return { cluster: cluster, demands: demands };
+    })
+    .filter(function (group) {
+      return group.demands.length > 0;
+    });
+}
+
+function decisionSubstituteName(decision) {
+  if (!decision || !decision.substituteCourseId) return "";
+  var course = getCourseById(decision.substituteCourseId);
+  return course ? courseDisplayName(course) : "";
+}
+
+function visibleCurriculumSummaries() {
+  var semesterEl = $("summary-semester");
+  var semester = semesterEl ? semesterEl.value : "ALL";
+  if (!semester || semester === "ALL") return curriculumSummaries.slice();
+  return curriculumSummaries.filter(function (item) {
+    return item.semester === semester;
+  });
+}
+
+function summaryHeadline(entry) {
+  var title = entry.subject || "교과목";
+  if (entry.status === DECISION_STATUS.OPEN) {
+    return "「" + title + "」 과목이 추후 신규 교과목 개설로 확정되었습니다.";
+  }
+  return "「" + title + "」 과목이 추후 기존 교과목 개편으로 반영될 예정입니다.";
+}
+
+function summaryCardHtml(entry, editing) {
+  if (editing) {
+    return (
+      '<article class="result-card" data-summary-id="' +
+      escapeHtml(entry.id) +
+      '">' +
+      "<header><div><h3>요약 수정</h3>" +
+      (entry.clusterName
+        ? '<p class="muted">' + escapeHtml(entry.clusterName) + "</p>"
+        : "") +
+      "</div></header>" +
+      '<div class="field"><label for="summary-edit-subject">과목명</label>' +
+      '<input id="summary-edit-subject" type="text" value="' +
+      escapeHtml(entry.subject) +
+      '" /></div>' +
+      '<div class="field"><label for="summary-edit-status">상태</label>' +
+      '<select id="summary-edit-status">' +
+      '<option value="개설"' +
+      (entry.status === "개설" ? " selected" : "") +
+      ">개설</option>" +
+      '<option value="개편"' +
+      (entry.status === "개편" ? " selected" : "") +
+      ">개편</option></select></div>" +
+      '<div class="field"><label for="summary-edit-reason">공식 사유</label>' +
+      '<textarea id="summary-edit-reason" rows="3">' +
+      escapeHtml(entry.reasonText) +
+      "</textarea></div>" +
+      '<div class="field"><label for="summary-edit-substitute">추가 안내사항 (선택)</label>' +
+      '<input id="summary-edit-substitute" type="text" value="' +
+      escapeHtml(entry.substituteName) +
+      '" /></div>' +
+      '<div class="actions">' +
+      '<button type="button" class="btn btn-primary" data-summary-save="' +
+      escapeHtml(entry.id) +
+      '">저장</button>' +
+      '<button type="button" class="btn btn-ghost" data-summary-cancel="' +
+      escapeHtml(entry.id) +
+      '">취소</button></div>' +
+      '<p class="form-msg" id="summary-edit-msg"></p></article>'
+    );
+  }
+  var subHtml = entry.substituteName
+    ? '<p class="muted" style="margin:0.35rem 0 0"><strong>추가 안내사항:</strong> ' +
+      escapeHtml(entry.substituteName) +
+      "</p>"
+    : "";
+  return (
+    '<article class="result-card" data-summary-id="' +
+    escapeHtml(entry.id) +
+    '">' +
+    "<header><div><h3>" +
+    escapeHtml(entry.subject || "-") +
+    "</h3>" +
+    (entry.clusterName
+      ? '<p class="muted">군집 ' + escapeHtml(entry.clusterName) + "</p>"
+      : "") +
+    "</div>" +
+    '<span class="badge ok">' +
+    escapeHtml(entry.status) +
+    "</span></header>" +
+    '<p style="margin:0 0 0.45rem;font-weight:600">' +
+    escapeHtml(summaryHeadline(entry)) +
+    "</p>" +
+    '<p style="margin:0"><strong>교수 공식 사유:</strong> ' +
+    escapeHtml(entry.reasonText || "-") +
+    "</p>" +
+    subHtml +
+    '<div class="actions" style="margin-top:0.75rem">' +
+    '<button type="button" class="btn btn-ghost btn-sm" data-summary-edit="' +
+    escapeHtml(entry.id) +
+    '">수정</button>' +
+    '<button type="button" class="btn btn-ghost btn-sm" data-summary-delete="' +
+    escapeHtml(entry.id) +
+    '">삭제</button></div></article>'
+  );
+}
+
+function paintProfessorSummaryCards() {
+  var root = $("summary-cards");
+  if (!root || summaryEditId) return;
+  if (!curriculumSummariesReady) {
+    root.innerHTML = '<p class="empty-block">요약을 불러오는 중입니다.</p>';
+    return;
+  }
+  var entries = visibleCurriculumSummaries();
+  if (!entries.length) {
+    root.innerHTML =
+      '<p class="empty-block">아직 추후 개설 또는 개편으로 확정된 교과목이 없습니다.</p>';
+    return;
+  }
+  root.innerHTML = entries
+    .map(function (entry) {
+      return summaryCardHtml(entry, summaryEditId === entry.id);
+    })
+    .join("");
+}
+
+function renderSummary() {
+  refreshSummaryClusterOptions();
+  paintProfessorSummaryCards();
+}
+
+async function fetchCurriculumSummaries() {
+  var res = await getSupabase()
+    .from("curriculum_summaries")
+    .select(
+      "id, semester, subject, status, reason_text, substitute_name, cluster_id, cluster_name, demand_id, is_manual, created_at"
+    )
+    .order("created_at", { ascending: false });
+  if (res.error) throw res.error;
+  curriculumSummaries = (res.data || []).map(summaryFromRow);
+  curriculumSummariesReady = true;
+  return curriculumSummaries;
+}
+
+function reloadCurriculumSummaries() {
+  return fetchCurriculumSummaries()
+    .then(function () {
+      renderSummary();
+    })
+    .catch(function (err) {
+      var root = $("summary-cards");
+      if (root && !summaryEditId) {
+        root.innerHTML =
+          '<p class="empty-block">' + escapeHtml(formatDbError(err)) + "</p>";
+      }
+      showToast(formatDbError(err), true);
+    });
+}
+
+function setSummaryFormMessage(id, message, isError) {
+  var el = $(id);
+  if (!el) return;
+  el.textContent = message || "";
+  el.className = "form-msg" + (message ? (isError ? " error" : " ok") : "");
+}
+
+function readSummaryDraft(prefix) {
+  var subject = ($(prefix + "-subject") && $(prefix + "-subject").value || "").trim();
+  var status = normalizeStatus($(prefix + "-status") && $(prefix + "-status").value);
+  var reasonText = ($(prefix + "-reason") && $(prefix + "-reason").value || "").trim();
+  var substituteName = (
+    ($(prefix + "-substitute") && $(prefix + "-substitute").value) ||
+    ""
+  ).trim();
+  if (!subject) return { ok: false, message: "과목명을 입력해 주세요." };
+  if (status !== DECISION_STATUS.OPEN && status !== DECISION_STATUS.REVISE) {
+    return { ok: false, message: "상태는 개설 또는 개편만 저장할 수 있습니다." };
+  }
+  if (!reasonText) return { ok: false, message: "공식 사유를 입력해 주세요." };
+  return {
+    ok: true,
+    subject: subject,
+    status: status,
+    reasonText: reasonText,
+    substituteName: substituteName,
+  };
+}
+
+function newSummaryId() {
+  return (
+    "SUM-" +
+    Date.now().toString(36) +
+    "-" +
+    Math.random().toString(36).slice(2, 8)
+  );
+}
+
+async function insertCurriculumSummary(payload) {
+  var now = new Date().toISOString();
+  var res = await getSupabase()
+    .from("curriculum_summaries")
+    .insert(
+      Object.assign({}, payload, {
+        id: newSummaryId(),
+        created_at: now,
+        updated_at: now,
+      })
+    )
+    .select("id");
+  if (res.error) throw res.error;
+}
+
+async function updateCurriculumSummary(id, draft) {
+  var res = await getSupabase()
+    .from("curriculum_summaries")
+    .update({
+      subject: draft.subject,
+      status: draft.status,
+      reason_text: draft.reasonText,
+      substitute_name: draft.substituteName || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+  if (res.error) throw res.error;
+}
+
+async function deleteCurriculumSummary(id) {
+  var res = await getSupabase().from("curriculum_summaries").delete().eq("id", id);
+  if (res.error) throw res.error;
+}
+
+function resetSummaryPickDemand() {
+  var demand = $("summary-demand");
+  if (!demand) return;
+  demand.innerHTML =
+    '<option value="">세부 항목 선택</option><option value="__MANUAL__">직접입력</option>';
+  demand.value = "";
+  demand.disabled = true;
+  var fields = $("summary-pick-fields");
+  if (fields) fields.hidden = true;
+  setSummaryFormMessage("summary-pick-msg", "");
+}
+
+function refreshSummaryClusterOptions() {
+  var select = $("summary-cluster");
+  if (!select || !state) return;
+  var current = select.value;
+  var groups = listOpenDecisionClusters();
+  select.innerHTML =
+    '<option value="">군집 선택</option>' +
+    groups
+      .map(function (group) {
+        return (
+          '<option value="' +
+          escapeHtml(group.cluster.id) +
+          '">' +
+          escapeHtml(group.cluster.name) +
+          " (" +
+          group.demands.length +
+          "건)</option>"
+        );
+      })
+      .join("");
+  var stillThere = groups.some(function (group) {
+    return group.cluster.id === current;
+  });
+  select.value = stillThere ? current : "";
+  if (!stillThere) resetSummaryPickDemand();
+}
+
+function fillSummaryDemandOptions(clusterId) {
+  var demand = $("summary-demand");
+  if (!demand) return;
+  var group = listOpenDecisionClusters().filter(function (item) {
+    return item.cluster.id === clusterId;
+  })[0];
+  var html = '<option value="">세부 항목 선택</option>';
+  if (group) {
+    group.demands.forEach(function (item) {
+      var decision = findDecisionForDemand(state.decisions || [], item);
+      var status = decision ? normalizeStatus(decision.status) : "";
+      html +=
+        '<option value="' +
+        escapeHtml(item.id) +
+        '">' +
+        escapeHtml(item.subject || item.id) +
+        (status ? " · " + escapeHtml(status) : "") +
+        "</option>";
+    });
+  }
+  html += '<option value="__MANUAL__">직접입력</option>';
+  demand.innerHTML = html;
+  demand.disabled = !clusterId;
+  demand.value = "";
+  var fields = $("summary-pick-fields");
+  if (fields) fields.hidden = true;
+  setSummaryFormMessage("summary-pick-msg", "");
+}
+
+function applySummaryDemandSelection() {
+  var demandId = $("summary-demand") ? $("summary-demand").value : "";
+  var fields = $("summary-pick-fields");
+  if (!fields) return;
+  if (!demandId) {
+    fields.hidden = true;
+    return;
+  }
+  fields.hidden = false;
+  if (demandId === "__MANUAL__") {
+    $("summary-pick-subject").value = "";
+    $("summary-pick-status").value = DECISION_STATUS.OPEN;
+    $("summary-pick-reason").value = "";
+    $("summary-pick-substitute").value = "";
+    return;
+  }
+  var group = listOpenDecisionClusters().filter(function (item) {
+    return item.cluster.id === $("summary-cluster").value;
+  })[0];
+  var demand = group
+    ? group.demands.filter(function (item) {
+        return item.id === demandId;
+      })[0]
+    : null;
+  var decision = demand ? findDecisionForDemand(state.decisions || [], demand) : null;
+  $("summary-pick-subject").value = demand ? demand.subject || "" : "";
+  $("summary-pick-status").value = decision
+    ? normalizeStatus(decision.status)
+    : DECISION_STATUS.OPEN;
+  $("summary-pick-reason").value = decision ? decision.reasonText || "" : "";
+  $("summary-pick-substitute").value = decisionSubstituteName(decision);
+}
+
+async function onSavePickedSummary(event) {
+  event.preventDefault();
+  if (summarySaving) return;
+  var demandId = $("summary-demand") ? $("summary-demand").value : "";
+  var clusterId = $("summary-cluster") ? $("summary-cluster").value : "";
+  if (!clusterId || !demandId) {
+    setSummaryFormMessage("summary-pick-msg", "군집과 세부 항목을 선택해 주세요.", true);
+    return;
+  }
+  var draft = readSummaryDraft("summary-pick");
+  if (!draft.ok) {
+    setSummaryFormMessage("summary-pick-msg", draft.message, true);
+    return;
+  }
+  var group = listOpenDecisionClusters().filter(function (item) {
+    return item.cluster.id === clusterId;
+  })[0];
+  var isManual = demandId === "__MANUAL__";
+  var demand = !isManual && group
+    ? group.demands.filter(function (item) {
+        return item.id === demandId;
+      })[0]
+    : null;
+  var semester = "";
+  if (isManual) {
+    var filterEl = $("summary-semester");
+    var filterValue = filterEl ? String(filterEl.value || "") : "";
+    if (filterValue && filterValue !== "ALL") {
+      semester = filterValue;
+    } else {
+      var firstDemand = group && group.demands[0];
+      semester = firstDemand
+        ? getSemesterKey(firstDemand.createdAt || firstDemand.updatedAt)
+        : "";
+      if (!semester) semester = defaultConcreteSemester();
+    }
+  } else {
+    semester = getSemesterKey(demand && (demand.createdAt || demand.updatedAt));
+    if (!semester) {
+      setSummaryFormMessage("summary-pick-msg", "학기를 선택해 주세요.", true);
+      return;
+    }
+  }
+  summarySaving = true;
+  try {
+    await insertCurriculumSummary({
+      semester: semester,
+      subject: draft.subject,
+      status: draft.status,
+      reason_text: draft.reasonText,
+      substitute_name: draft.substituteName || null,
+      cluster_id: clusterId,
+      cluster_name: group ? group.cluster.name : null,
+      demand_id: isManual ? null : demandId,
+      is_manual: isManual,
+    });
+    setSummaryFormMessage("summary-pick-msg", "요약을 저장했습니다.", false);
+    fillSummaryDemandOptions(clusterId);
+    await reloadCurriculumSummaries();
+    showToast("추후 개편 요약을 저장했습니다");
+  } catch (err) {
+    setSummaryFormMessage("summary-pick-msg", formatDbError(err), true);
+    showToast(formatDbError(err), true);
+  } finally {
+    summarySaving = false;
+  }
+}
+
+async function onSaveCreatedSummary(event) {
+  event.preventDefault();
+  if (summarySaving) return;
+  var draft = readSummaryDraft("summary-create");
+  if (!draft.ok) {
+    setSummaryFormMessage("summary-create-msg", draft.message, true);
+    return;
+  }
+  var filterEl = $("summary-semester");
+  var filterValue = filterEl ? String(filterEl.value || "") : "";
+  var semester =
+    filterValue && filterValue !== "ALL" ? filterValue : defaultConcreteSemester();
+  summarySaving = true;
+  try {
+    await insertCurriculumSummary({
+      semester: semester,
+      subject: draft.subject,
+      status: draft.status,
+      reason_text: draft.reasonText,
+      substitute_name: draft.substituteName || null,
+      cluster_id: null,
+      cluster_name: null,
+      demand_id: null,
+      is_manual: true,
+    });
+    $("summary-create-form").hidden = true;
+    $("summary-create-subject").value = "";
+    $("summary-create-reason").value = "";
+    $("summary-create-substitute").value = "";
+    setSummaryFormMessage("summary-create-msg", "");
+    await reloadCurriculumSummaries();
+    showToast("추후 개편 요약을 저장했습니다");
+  } catch (err) {
+    setSummaryFormMessage("summary-create-msg", formatDbError(err), true);
+    showToast(formatDbError(err), true);
+  } finally {
+    summarySaving = false;
+  }
+}
+
+function openSummaryEditor(id) {
+  summaryEditId = id;
+  var root = $("summary-cards");
+  if (!root) return;
+  var entries = visibleCurriculumSummaries();
+  root.innerHTML = entries
+    .map(function (entry) {
+      return summaryCardHtml(entry, entry.id === id);
+    })
+    .join("");
+}
+
+async function saveSummaryEditor(id) {
+  if (summarySaving) return;
+  var draft = readSummaryDraft("summary-edit");
+  if (!draft.ok) {
+    setSummaryFormMessage("summary-edit-msg", draft.message, true);
+    return;
+  }
+  summarySaving = true;
+  try {
+    await updateCurriculumSummary(id, draft);
+    summaryEditId = null;
+    await reloadCurriculumSummaries();
+    showToast("요약을 수정했습니다");
+  } catch (err) {
+    setSummaryFormMessage("summary-edit-msg", formatDbError(err), true);
+    showToast(formatDbError(err), true);
+  } finally {
+    summarySaving = false;
+  }
+}
+
+async function removeSummary(id) {
+  if (summarySaving) return;
+  if (!confirm("이 개편 요약을 삭제할까요?")) return;
+  summarySaving = true;
+  try {
+    await deleteCurriculumSummary(id);
+    if (summaryEditId === id) summaryEditId = null;
+    await reloadCurriculumSummaries();
+    showToast("요약을 삭제했습니다");
+  } catch (err) {
+    showToast(formatDbError(err), true);
+  } finally {
+    summarySaving = false;
+  }
+}
+
+function bindSummaryEditor() {
+  var cluster = $("summary-cluster");
+  if (cluster) {
+    cluster.addEventListener("change", function () {
+      if (!cluster.value) {
+        resetSummaryPickDemand();
+        return;
+      }
+      fillSummaryDemandOptions(cluster.value);
+    });
+  }
+  var demand = $("summary-demand");
+  if (demand) demand.addEventListener("change", applySummaryDemandSelection);
+  var pickForm = $("summary-pick-form");
+  if (pickForm) pickForm.addEventListener("submit", onSavePickedSummary);
+  var createButton = $("btn-summary-create");
+  if (createButton) {
+    createButton.addEventListener("click", function () {
+      var form = $("summary-create-form");
+      if (!form) return;
+      form.hidden = false;
+      $("summary-create-status").value = DECISION_STATUS.OPEN;
+      setSummaryFormMessage("summary-create-msg", "");
+      var subject = $("summary-create-subject");
+      if (subject) subject.focus();
+    });
+  }
+  var cancelCreate = $("btn-summary-create-cancel");
+  if (cancelCreate) {
+    cancelCreate.addEventListener("click", function () {
+      $("summary-create-form").hidden = true;
+      setSummaryFormMessage("summary-create-msg", "");
+    });
+  }
+  var createForm = $("summary-create-form");
+  if (createForm) createForm.addEventListener("submit", onSaveCreatedSummary);
+  var cards = $("summary-cards");
+  if (cards) {
+    cards.addEventListener("click", function (event) {
+      var editBtn = event.target.closest("[data-summary-edit]");
+      if (editBtn) {
+        openSummaryEditor(editBtn.getAttribute("data-summary-edit"));
+        return;
+      }
+      var deleteBtn = event.target.closest("[data-summary-delete]");
+      if (deleteBtn) {
+        removeSummary(deleteBtn.getAttribute("data-summary-delete"));
+        return;
+      }
+      var cancelBtn = event.target.closest("[data-summary-cancel]");
+      if (cancelBtn) {
+        summaryEditId = null;
+        paintProfessorSummaryCards();
+        return;
+      }
+      var saveBtn = event.target.closest("[data-summary-save]");
+      if (saveBtn) saveSummaryEditor(saveBtn.getAttribute("data-summary-save"));
+    });
+  }
 }
 
 async function onSaveDecision(e) {
@@ -1660,6 +2187,7 @@ document.addEventListener("DOMContentLoaded", function () {
       updateChrome();
       renderProfessorDashboard();
       bindProfessorPage();
+      reloadCurriculumSummaries();
       loadReferenceCourses()
         .then(function () {
           renderProfessorDashboard();
@@ -1719,6 +2247,7 @@ function bindProfessorPage() {
         renderMetricsBoard();
         renderSummary();
         renderExtraBoard();
+        reloadCurriculumSummaries();
         showToast("최신 공유 데이터를 불러왔습니다");
       })
       .catch(function (err) {
@@ -1924,8 +2453,24 @@ function bindProfessorPage() {
   var summarySemester = $("summary-semester");
   if (summarySemester) {
     summarySemester.addEventListener("change", function () {
-      renderSummary();
+      summaryEditId = null;
+      reloadCurriculumSummaries();
     });
+  }
+  bindSummaryEditor();
+  try {
+    getSupabase()
+      .channel("curriculum-summaries-" + Math.random().toString(36).slice(2))
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "curriculum_summaries" },
+        function () {
+          reloadCurriculumSummaries();
+        }
+      )
+      .subscribe();
+  } catch (e) {
+    /* 실시간 구독이 없어도 저장 후 다시 조회합니다. */
   }
   var extraSemester = $("extra-semester");
   if (extraSemester) {

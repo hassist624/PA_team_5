@@ -48,7 +48,7 @@
           현황·이행률
         </button>
         <button type="button" class="tab-btn" data-tab="summary">
-          다음 학기 개편 요약
+          추후 개편 요약
         </button>
         <button type="button" class="tab-btn" data-tab="extra">
           추가 의견함
@@ -271,7 +271,7 @@
         <div id="metrics-board" class="metrics-grid"></div>
         <p class="kpi-note">
           의견검토 및 결과공개율: 접수된 수요 중 교수 검토 및 결과 공개가 완료된
-          비율 · 개선 조치율: 실제 개설·개편으로 이어진 비율
+          비율
         </p>
         <div class="toolbar" style="margin-top: 1.25rem">
           <div class="field">
@@ -300,17 +300,94 @@
       </section>
 
       <section class="panel" id="panel-summary">
-        <h2>다음 학기 개편 요약</h2>
+        <h2>추후 개편 요약</h2>
         <p class="lead">
-          다음 학기 <strong>개설</strong> 또는 <strong>개편</strong>으로 확정된
-          교과목 수요를 한눈에 확인할 수 있습니다.
+          추후 <strong>개설</strong> 또는 <strong>개편</strong>으로 공개할
+          교과목 요약을 등록합니다. 학생·관리자 화면에는 여기에 저장한 항목만
+          표시됩니다.
         </p>
         <div class="toolbar">
           <div class="field">
             <label for="summary-semester">학기 필터</label>
             <select id="summary-semester"></select>
           </div>
+          <button type="button" class="btn btn-primary" id="btn-summary-create">
+            + 생성
+          </button>
         </div>
+
+        <form id="summary-pick-form" class="card-soft" style="margin-bottom: 1rem">
+          <h3 style="margin-top: 0">결정 군집 · 대표 항목 선택</h3>
+          <div class="field">
+            <label for="summary-cluster">결정 군집</label>
+            <select id="summary-cluster">
+              <option value="">군집 선택</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="summary-demand">세부 수요 항목</label>
+            <select id="summary-demand" disabled>
+              <option value="">세부 항목 선택</option>
+              <option value="__MANUAL__">직접입력</option>
+            </select>
+          </div>
+          <div id="summary-pick-fields" hidden>
+            <div class="field">
+              <label for="summary-pick-subject">과목명</label>
+              <input id="summary-pick-subject" type="text" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="summary-pick-status">상태</label>
+              <select id="summary-pick-status">
+                <option value="개설">개설</option>
+                <option value="개편">개편</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="summary-pick-reason">공식 사유</label>
+              <textarea id="summary-pick-reason" rows="3"></textarea>
+            </div>
+            <div class="field">
+              <label for="summary-pick-substitute">추가 안내사항 (선택)</label>
+              <input id="summary-pick-substitute" type="text" autocomplete="off" />
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn btn-primary">요약 저장</button>
+            </div>
+            <p class="form-msg" id="summary-pick-msg"></p>
+          </div>
+        </form>
+
+        <form id="summary-create-form" class="card-soft" hidden style="margin-bottom: 1rem">
+          <h3 style="margin-top: 0">요약 직접 작성</h3>
+          <div class="field">
+            <label for="summary-create-subject">과목명 또는 제목</label>
+            <input id="summary-create-subject" type="text" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="summary-create-status">상태</label>
+            <select id="summary-create-status">
+              <option value="개설">개설</option>
+              <option value="개편">개편</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="summary-create-reason">공식 사유</label>
+            <textarea id="summary-create-reason" rows="3"></textarea>
+          </div>
+          <div class="field">
+            <label for="summary-create-substitute">추가 안내사항 (선택)</label>
+            <input id="summary-create-substitute" type="text" autocomplete="off" />
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn btn-primary">저장</button>
+            <button type="button" class="btn btn-ghost" id="btn-summary-create-cancel">
+              취소
+            </button>
+          </div>
+          <p class="form-msg" id="summary-create-msg"></p>
+        </form>
+
         <div id="summary-cards" class="result-cards"></div>
       </section>
 

@@ -99,7 +99,7 @@ function switchTab(tabId) {
   });
   if (tabId === "mine") renderMine();
   if (tabId === "result") renderResults();
-  if (tabId === "summary") renderSummary();
+  if (tabId === "summary") refreshStudentSummaries();
   if (tabId === "inbox") renderInbox();
 }
 
@@ -204,7 +204,6 @@ function paintKpi(name, rate, part, total) {
 function renderKpis() {
   var m = computeFulfillmentMetrics(state);
   paintKpi("review", m.reviewRate, m.reviewed, m.total);
-  paintKpi("improve", m.improveRate, m.improved, m.total);
 }
 
 function resultStatusLabel(row) {
@@ -382,96 +381,101 @@ function renderResults(openClusterId) {
     .join("");
 }
 
+var studentCurriculumSummaries = [];
+var studentSummariesReady = false;
+
+function studentSummaryFromRow(row) {
+  return {
+    id: row.id,
+    semester: row.semester || "",
+    subject: row.subject || "",
+    status: normalizeStatus(row.status || ""),
+    reasonText: row.reason_text || "",
+    substituteName: row.substitute_name || "",
+    clusterName: row.cluster_name || "",
+  };
+}
+
+function studentSemesterLabel(key) {
+  var found = getAvailableSemesters().filter(function (opt) {
+    return opt.key === key;
+  })[0];
+  return found ? found.label : key || "-";
+}
+
+function studentSummaryHeadline(entry) {
+  var title = entry.subject || "교과목";
+  if (entry.status === DECISION_STATUS.OPEN) {
+    return "「" + title + "」 과목이 추후 신규 교과목 개설로 확정되었습니다.";
+  }
+  return "「" + title + "」 과목이 추후 기존 교과목 개편으로 반영될 예정입니다.";
+}
+
 function renderSummary() {
   var root = $("summary-cards");
   if (!root) return;
-
-  var activeDemands = getActiveDemands(state.demands);
-  var summaries = buildClusterSummaries(activeDemands);
-  var entries = [];
-
-  summaries.forEach(function (cluster) {
-    var demands = getClusterDemands(activeDemands, cluster.id);
-    var groups = {};
-    var order = [];
-
-    demands.forEach(function (d) {
-      var dec = findDecisionForDemand(state.decisions || [], d);
-      if (!dec) return;
-      var st = normalizeStatus(dec.status);
-      if (st !== DECISION_STATUS.OPEN && st !== DECISION_STATUS.REVISE) return;
-      var key = [
-        st,
-        dec.reasonCode || "",
-        dec.reasonText || "",
-        dec.substituteCourseId || "",
-      ].join("|");
-      if (!groups[key]) {
-        var sub = getCourseById(dec.substituteCourseId);
-        groups[key] = {
-          clusterName: cluster.name,
-          status: st,
-          subjects: [],
-          reasonLabel: reasonLabel(dec.reasonCode),
-          reasonText: dec.reasonText || "",
-          substituteName: sub ? courseDisplayName(sub) : "",
-        };
-        order.push(key);
-      }
-      if (d.subject && groups[key].subjects.indexOf(d.subject) === -1) {
-        groups[key].subjects.push(d.subject);
-      }
-    });
-
-    order.forEach(function (k) {
-      entries.push(groups[k]);
-    });
-  });
-
-  if (!entries.length) {
-    root.innerHTML =
-      '<p class="empty-block">아직 다음 학기 개설 또는 개편으로 확정된 교과목이 없습니다.</p>';
+  if (!studentSummariesReady) {
+    root.innerHTML = '<p class="empty-block">요약을 불러오는 중입니다.</p>';
     return;
   }
-
-  root.innerHTML = entries
+  if (!studentCurriculumSummaries.length) {
+    root.innerHTML =
+      '<p class="empty-block">아직 추후 개설 또는 개편으로 확정된 교과목이 없습니다.</p>';
+    return;
+  }
+  root.innerHTML = studentCurriculumSummaries
     .map(function (entry) {
-      var summaryLine =
-        entry.status === DECISION_STATUS.OPEN
-          ? "「" +
-            entry.clusterName +
-            "」 수요가 다음 학기 신규 교과목 개설로 확정되었습니다."
-          : "「" +
-            entry.clusterName +
-            "」 수요가 다음 학기 기존 교과목 개편으로 반영될 예정입니다.";
       var subHtml = entry.substituteName
-        ? '<p class="muted" style="margin:0.35rem 0 0"><strong>대체·연계 수강 안내:</strong> ' +
+        ? '<p class="muted" style="margin:0.35rem 0 0"><strong>추가 안내사항:</strong> ' +
           escapeHtml(entry.substituteName) +
           "</p>"
         : "";
       return (
         '<article class="result-card">' +
         "<header><div><h3>" +
-        escapeHtml(entry.clusterName) +
-        '</h3><p class="muted">대상 과목명: ' +
-        escapeHtml(entry.subjects.join(", ") || "-") +
-        "</p></div>" +
+        escapeHtml(entry.subject || "-") +
+        "</h3>" +
+        (entry.clusterName
+          ? '<p class="muted">군집 ' + escapeHtml(entry.clusterName) + "</p>"
+          : "") +
+        "</div>" +
         '<span class="badge ok">' +
         escapeHtml(entry.status) +
         "</span></header>" +
         '<p style="margin:0 0 0.45rem;font-weight:600">' +
-        escapeHtml(summaryLine) +
+        escapeHtml(studentSummaryHeadline(entry)) +
         "</p>" +
         '<p style="margin:0"><strong>교수 공식 사유:</strong> ' +
-        escapeHtml(entry.reasonLabel) +
-        " — " +
-        escapeHtml(entry.reasonText) +
+        escapeHtml(entry.reasonText || "-") +
         "</p>" +
         subHtml +
         "</article>"
       );
     })
     .join("");
+}
+
+function refreshStudentSummaries() {
+  return getSupabase()
+    .from("curriculum_summaries")
+    .select(
+      "id, semester, subject, status, reason_text, substitute_name, cluster_name, created_at"
+    )
+    .order("created_at", { ascending: false })
+    .then(function (res) {
+      if (res.error) throw res.error;
+      studentCurriculumSummaries = (res.data || []).map(studentSummaryFromRow);
+      studentSummariesReady = true;
+      renderSummary();
+    })
+    .catch(function (err) {
+      var root = $("summary-cards");
+      if (root) {
+        root.innerHTML =
+          '<p class="empty-block">' + escapeHtml(formatDbError(err)) + "</p>";
+      }
+      showToast(formatDbError(err), true);
+    });
 }
 
 function renderMine() {
@@ -795,6 +799,7 @@ document.addEventListener("DOMContentLoaded", function () {
       fillMineSemesterOptions();
       updateChrome();
       bindStudentPage();
+      refreshStudentSummaries();
     })
     .catch(function (err) {
       showToast(formatDbError(err), true);
@@ -853,6 +858,7 @@ function bindStudentPage() {
           state = next;
           updateChrome();
           renderActivePanel();
+          refreshStudentSummaries();
           showToast("최신 공유 데이터를 불러왔습니다");
         })
         .catch(function (err) {
@@ -865,6 +871,21 @@ function bindStudentPage() {
     logout.addEventListener("click", function () {
       logoutAndRedirect();
     });
+  }
+
+  try {
+    getSupabase()
+      .channel("curriculum-summaries-student-" + Math.random().toString(36).slice(2))
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "curriculum_summaries" },
+        function () {
+          refreshStudentSummaries();
+        }
+      )
+      .subscribe();
+  } catch (e) {
+    /* 실시간 구독이 없어도 탭을 열 때 다시 조회합니다. */
   }
 
   subscribeSharedState(function (next, source, err) {
