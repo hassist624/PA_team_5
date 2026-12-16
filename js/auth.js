@@ -115,7 +115,7 @@ function resolveLoginEmail(input) {
   var raw = String(input || "").trim();
   if (!raw) return "";
   if (raw.indexOf("@") !== -1) return raw.toLowerCase();
-  return EMAIL_BY_SCHOOL_ID[raw.toLowerCase()] || "";
+  return EMAIL_BY_SCHOOL_ID[raw.toLowerCase()] || (raw.toLowerCase() + "@p.kr");
 }
 
 function getSession() {
