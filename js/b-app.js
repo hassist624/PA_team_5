@@ -62,9 +62,6 @@ function switchTab(tabId) {
     panel.classList.toggle("active", panel.id === "panel-" + tabId);
   });
   if (tabId === "metrics") renderMetricsBoard();
-  if (tabId === "analysis" || tabId === "recommend" || tabId === "decide") {
-    renderProfessorDashboard();
-  }
   if (tabId === "decisions") renderDecisionsHistory();
   if (tabId === "summary") reloadCurriculumSummaries();
   if (tabId === "extra") renderExtraBoard();
@@ -474,17 +471,10 @@ function getAnalysisDemands() {
 }
 
 function clusterMiniBadgesHtml(cluster) {
-  var total = Number(cluster.count) || 0;
-  var grades = cluster.grades || {};
-  var senior = (Number(grades[3]) || 0) + (Number(grades[4]) || 0);
-  var seniorPct = total ? Math.round((senior / total) * 100) : 0;
   var match = matchCoursesForCluster(cluster);
   var matchLabel = match && match.matchedCourse ? "현행 유사과목 있음" : "신설 추천";
   return (
     '<span class="cluster-mini-badges">' +
-    '<span class="cluster-mini-badge">3·4학년 ' +
-    seniorPct +
-    "%</span>" +
     '<span class="cluster-mini-badge">' +
     matchLabel +
     "</span>" +
