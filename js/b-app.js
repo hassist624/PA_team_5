@@ -431,8 +431,6 @@ function renderMetricsResults(openClusterId) {
         "<div><h3>" +
         escapeHtml(group.clusterName) +
         '</h3><p class="muted">' +
-        escapeHtml(sampleSubjects.join(", ") || "-") +
-        " · " +
         group.items.length +
         "건 · " +
         (isOpen ? "클릭하여 접기" : "클릭하여 세부 항목 및 결정 내용 보기") +

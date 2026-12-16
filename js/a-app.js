@@ -193,7 +193,7 @@ function computeFulfillmentMetrics(state) {
 
 function paintKpi(name, rate, part, total) {
   setText("kpi-" + name + "-value", rate + "%");
-  setText("kpi-" + name + "-meta", part + "/" + total + "건");
+  setText("kpi-" + name + "-meta", "");
   var bar = $("kpi-" + name + "-bar");
   if (bar) {
     var width = Math.max(0, Math.min(100, Number(rate) || 0));
@@ -362,8 +362,6 @@ function renderResults(openClusterId) {
         "<div><h3>" +
         escapeHtml(group.clusterName) +
         '</h3><p class="muted">' +
-        escapeHtml(sampleSubjects.join(", ") || "-") +
-        " · " +
         group.items.length +
         "건 · " +
         (isOpen ? "클릭하여 접기" : "클릭하여 세부 항목 및 결정 내용 보기") +
