@@ -54,6 +54,18 @@ function syncRecommendFilterButtons() {
   });
 }
 
+function applyRecommendFilter(filterValue) {
+  var filter = filterValue || "ALL";
+  var visible = 0;
+  document.querySelectorAll("#match-cards .recommend-card").forEach(function (card) {
+    var show = filter === "ALL" || card.dataset.matchType === filter;
+    card.hidden = !show;
+    if (show) visible += 1;
+  });
+  var empty = $("recommend-empty-msg");
+  if (empty) empty.hidden = visible > 0;
+}
+
 function switchTab(tabId) {
   document.querySelectorAll(".tab-btn").forEach(function (btn) {
     btn.classList.toggle("active", btn.dataset.tab === tabId);
@@ -1113,14 +1125,8 @@ function renderProfessorDashboard() {
   var matchRoot = $("match-cards");
   if (matchRoot) {
     var matchFilter = renderProfessorDashboard._matchFilter || "ALL";
-    var visibleSummaries =
-      matchFilter === "ALL"
-        ? summaries
-        : summaries.filter(function (c) {
-            return matchCoursesForCluster(c).matchType === matchFilter;
-          });
-    matchRoot.innerHTML = visibleSummaries.length
-      ? visibleSummaries
+    matchRoot.innerHTML =
+      summaries
           .map(function (c) {
             var match = matchCoursesForCluster(c);
             var badgeClass = "badge pending";
@@ -1167,6 +1173,8 @@ function renderProfessorDashboard() {
             return (
               '<article class="recommend-card" data-cluster-id="' +
               escapeHtml(c.id) +
+              '" data-match-type="' +
+              escapeHtml(match.matchType) +
               '">' +
               '<header class="recommend-card-head">' +
               '<div class="recommend-card-title"><strong>' +
@@ -1198,8 +1206,9 @@ function renderProfessorDashboard() {
               "</article>"
             );
           })
-          .join("")
-      : '<p class="empty-block">선택한 매칭 유형의 군집이 없습니다.</p>';
+          .join("") +
+      '<p class="empty-state" id="recommend-empty-msg" hidden>해당 조건에 맞는 추천 과목이 없습니다.</p>';
+    applyRecommendFilter(matchFilter);
   }
 
   var select = $("dec-cluster");
@@ -2752,6 +2761,7 @@ function bindProfessorPage() {
     if ((renderProfessorDashboard._matchFilter || "ALL") !== "ALL") {
       renderProfessorDashboard._matchFilter = "ALL";
       syncRecommendFilterButtons();
+      applyRecommendFilter("ALL");
     }
     switchTab("recommend");
     focusRecommendCluster(recommendId);
@@ -2763,7 +2773,7 @@ function bindProfessorPage() {
       if (!btn || !recommendFilterBar.contains(btn)) return;
       renderProfessorDashboard._matchFilter = btn.getAttribute("data-match-filter") || "ALL";
       syncRecommendFilterButtons();
-      renderProfessorDashboard();
+      applyRecommendFilter(renderProfessorDashboard._matchFilter);
     });
   }
   $("btn-refresh").addEventListener("click", function () {

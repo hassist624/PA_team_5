@@ -1735,6 +1735,10 @@ body:has(#hub-logout) > .wrap > .hero {
   box-shadow: 0 8px 28px rgba(15, 23, 42, 0.04);
 }
 
+.recommend-card[hidden] {
+  display: none;
+}
+
 .recommend-card.is-highlighted,
 .recommend-card.is-focused {
   background: #eff6ff;
