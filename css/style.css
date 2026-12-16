@@ -1218,6 +1218,23 @@ body:has(#hub-logout) > .wrap > .hero {
   border-color: rgba(15, 41, 74, 0.22);
 }
 
+#panel-portal .grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+#panel-portal .portal-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 960px) {
+  #panel-portal .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 .login-wrap {
   max-width: 560px;
 }
@@ -1561,11 +1578,84 @@ body:has(#hub-logout) > .wrap > .hero {
   box-shadow: 0 8px 28px rgba(15, 23, 42, 0.04);
 }
 
-.recommend-card.is-highlighted {
+.recommend-card.is-highlighted,
+.recommend-card.is-focused {
   background: #eff6ff;
   border-color: #172B4D;
   box-shadow: 0 0 0 3px rgba(23, 43, 77, 0.16);
   scroll-margin-top: 88px;
+}
+
+.recommend-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e8eef6;
+}
+
+.all-demands-section {
+  margin-top: 1.15rem;
+  padding: 1.1rem 1.15rem 1.2rem;
+  border: 1px solid #dce3ee;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.all-demands-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+}
+
+.all-demands-head .section-title {
+  color: #172B4D;
+}
+
+.all-demands-head .btn {
+  flex-shrink: 0;
+}
+
+.all-demands-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.all-demands-group h4 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0 0 0.55rem;
+  color: #172B4D;
+}
+
+.all-demands-group-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.all-demand-card {
+  padding: 0.85rem 1rem;
+  border: 1px solid #dce3ee;
+  border-left: 3px solid #172B4D;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.all-demand-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.all-demand-card p {
+  margin: 0.35rem 0 0;
 }
 
 .recommend-card-head {
@@ -1967,6 +2057,11 @@ body:has(#hub-logout) > .wrap > .hero {
 
   .analysis-pair {
     grid-template-columns: 1fr;
+  }
+
+  .all-demands-head {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 

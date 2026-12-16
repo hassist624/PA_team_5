@@ -21,10 +21,13 @@
         </div>
         <nav class="sidebar-nav">
           <button type="button" class="tab-btn active" data-tab="analysis">
-            분석·결정
+            분석
           </button>
           <button type="button" class="tab-btn" data-tab="recommend">
             교과목 추천
+          </button>
+          <button type="button" class="tab-btn" data-tab="decide">
+            결정
           </button>
           <button type="button" class="tab-btn" data-tab="decisions">
             결정내용·수정
@@ -82,7 +85,7 @@
             <select id="analysis-semester"></select>
           </div>
           <p class="muted" id="prof-overview-guide">
-            ① 상단 현황 확인 → ② 아래 수요 군집 선택 → ③ 하단 개편 결정·사유 저장
+            ① 상단 현황 확인 → ② 아래 수요 군집 선택 → ③ 결정 탭에서 개편 결정·사유 저장
           </p>
         </div>
         <div class="metrics-grid" id="prof-overview-board" aria-label="신청 현황 요약">
@@ -137,10 +140,10 @@
           <div class="cluster-detail-head">
             <h4 id="detail-title">군집 상세</h4>
             <div class="cluster-detail-actions">
-              <button type="button" class="btn btn-primary btn-sm" id="btn-go-decision">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-go-decision" data-go-decide-cluster="">
                 이 군집 결정 작성 ↓
               </button>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-go-recommend">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-go-recommend" data-go-recommend-cluster="">
                 이 군집 추천 과목 보기 →
               </button>
               <button type="button" class="btn btn-ghost" id="btn-close-detail">
@@ -160,10 +163,83 @@
             </div>
           </div>
         </div>
+        <div class="all-demands-section">
+          <div class="all-demands-head">
+            <div>
+              <h3 class="section-title" style="margin:0">전체 수요 항목 한눈에 보기</h3>
+              <p class="muted" style="margin:0.25rem 0 0">수요 군집 차트에 표시된 군집 순위 순서대로 모든 신청 항목을 확인할 수 있습니다.</p>
+            </div>
+            <button type="button" class="btn btn-ghost" id="btn-toggle-all-demands" aria-expanded="false">모든 항목 보기</button>
+          </div>
+          <div id="all-demands-list" class="all-demands-list" hidden></div>
+        </div>
         </section>
+      </section>
 
+      <section class="panel" id="panel-recommend">
+        <h2>교과목 추천 및 타대학 참고 과목</h2>
+        <p class="lead">
+          학생 수요 군집별 매칭 결과와 전국 행정학과 개설 과목 DB를 한곳에서
+          비교할 수 있습니다.
+        </p>
+        <section class="analysis-section">
+            <h3 class="section-title">전국 행정학과 참고 과목 검색 (DB 연동)</h3>
+            <div class="toolbar">
+              <div class="field" style="flex: 1; min-width: 240px">
+                <label for="ref-course-search">참고 과목 검색</label>
+                <input
+                  id="ref-course-search"
+                  type="search"
+                  placeholder="과목명, 대학명 또는 과목 설명 키워드 검색 (예: 데이터, 행정법, 도시)"
+                  autocomplete="off"
+                />
+              </div>
+              <button type="button" class="btn btn-primary" id="btn-ref-course-search">
+                검색
+              </button>
+              <button type="button" class="btn btn-ghost" id="btn-ref-course-reset">
+                초기화
+              </button>
+              <div class="field">
+                <label for="ref-exclude-special">
+                  <input id="ref-exclude-special" type="checkbox" checked />
+                  특수행정(경찰·보건·소방) 제외
+                </label>
+              </div>
+            </div>
+            <p class="muted" id="ref-course-status">
+              과목명, 전공 주제 또는 대학명을 입력해 검색하세요.
+            </p>
+            <div id="ref-course-list" class="result-cards"></div>
+            <button type="button" class="btn btn-ghost" id="btn-ref-course-more" hidden>
+              더 보기
+            </button>
+          </section>
+
+          <section class="analysis-section">
+            <h3 class="section-title">교과목 추천 목록</h3>
+            <div class="recommend-filter-bar" id="recommend-filter-bar">
+              <button type="button" class="btn btn-sm btn-primary active" data-match-filter="ALL">
+                전체
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost" data-match-filter="개설 추천">
+                개설 추천
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost" data-match-filter="개편 추천">
+                개편 추천
+              </button>
+            </div>
+            <div id="match-cards" class="recommend-cards"></div>
+          </section>
+      </section>
+
+      <section class="panel" id="panel-decide">
+        <h2>개편 결정 및 사유 작성</h2>
+        <p class="lead">
+          수요 군집을 선택한 뒤 개설·개편·미반영 여부와 학생에게 공개될 사유를
+          작성합니다. 저장하면 학생화면에 공개됩니다.
+        </p>
         <form id="decision-form" class="card-soft analysis-decision" novalidate>
-          <h3 class="section-title">개편 결정 및 사유 작성</h3>
           <div class="grid-2">
             <div>
               <div class="field">
@@ -230,63 +306,6 @@
           </div>
           <p class="form-msg" id="dec-save-msg"></p>
         </form>
-      </section>
-
-      <section class="panel" id="panel-recommend">
-        <h2>교과목 추천 및 타대학 참고 과목</h2>
-        <p class="lead">
-          학생 수요 군집별 매칭 결과와 전국 행정학과 개설 과목 DB를 한곳에서
-          비교할 수 있습니다.
-        </p>
-        <section class="analysis-section">
-            <h3 class="section-title">교과목 추천 목록</h3>
-            <div class="recommend-filter-bar" id="recommend-filter-bar">
-              <button type="button" class="btn btn-sm btn-primary active" data-match-filter="ALL">
-                전체
-              </button>
-              <button type="button" class="btn btn-sm btn-ghost" data-match-filter="개설 추천">
-                개설 추천
-              </button>
-              <button type="button" class="btn btn-sm btn-ghost" data-match-filter="개편 추천">
-                개편 추천
-              </button>
-            </div>
-            <div id="match-cards" class="recommend-cards"></div>
-          </section>
-
-          <section class="analysis-section">
-            <h3 class="section-title">전국 행정학과 참고 과목 검색 (DB 연동)</h3>
-            <div class="toolbar">
-              <div class="field" style="flex: 1; min-width: 240px">
-                <label for="ref-course-search">참고 과목 검색</label>
-                <input
-                  id="ref-course-search"
-                  type="search"
-                  placeholder="과목명, 대학명 또는 과목 설명 키워드 검색 (예: 데이터, 행정법, 도시)"
-                  autocomplete="off"
-                />
-              </div>
-              <button type="button" class="btn btn-primary" id="btn-ref-course-search">
-                검색
-              </button>
-              <button type="button" class="btn btn-ghost" id="btn-ref-course-reset">
-                초기화
-              </button>
-              <div class="field">
-                <label for="ref-exclude-special">
-                  <input id="ref-exclude-special" type="checkbox" checked />
-                  특수행정(경찰·보건·소방) 제외
-                </label>
-              </div>
-            </div>
-            <p class="muted" id="ref-course-status">
-              과목명, 전공 주제 또는 대학명을 입력해 검색하세요.
-            </p>
-            <div id="ref-course-list" class="result-cards"></div>
-            <button type="button" class="btn btn-ghost" id="btn-ref-course-more" hidden>
-              더 보기
-            </button>
-          </section>
       </section>
 
       <section class="panel" id="panel-decisions">

@@ -62,7 +62,9 @@ function switchTab(tabId) {
     panel.classList.toggle("active", panel.id === "panel-" + tabId);
   });
   if (tabId === "metrics") renderMetricsBoard();
-  if (tabId === "analysis" || tabId === "recommend") renderProfessorDashboard();
+  if (tabId === "analysis" || tabId === "recommend" || tabId === "decide") {
+    renderProfessorDashboard();
+  }
   if (tabId === "decisions") renderDecisionsHistory();
   if (tabId === "summary") reloadCurriculumSummaries();
   if (tabId === "extra") renderExtraBoard();
@@ -375,7 +377,7 @@ function renderMetricsResults(openClusterId) {
               var d = it.demand;
               var statusBody =
                 it.status === "검토 중"
-                  ? "<p style=\"margin:0.25rem 0 0\"><strong>검토 상태:</strong> 미검토 — 「분석·결정」 탭에서 개설·개편·미반영 결정을 작성해 주세요.</p>"
+                  ? "<p style=\"margin:0.25rem 0 0\"><strong>검토 상태:</strong> 미검토 — 「결정」 탭에서 개설·개편·미반영 결정을 작성해 주세요.</p>"
                   : "<p style=\"margin:0.25rem 0 0\"><strong>공식 사유:</strong> " +
                     escapeHtml(it.reasonLabel) +
                     " — " +
@@ -749,6 +751,11 @@ function openClusterDetail(clusterId) {
         .join("")
     : '<li class="muted">사유가 없습니다.</li>';
 
+  var decideBtn = $("btn-go-decision");
+  var recommendBtn = $("btn-go-recommend");
+  if (decideBtn) decideBtn.setAttribute("data-go-decide-cluster", clusterId);
+  if (recommendBtn) recommendBtn.setAttribute("data-go-recommend-cluster", clusterId);
+
   var decCluster = $("dec-cluster");
   if (decCluster) {
     var previousCluster = decCluster.value;
@@ -804,6 +811,93 @@ function renderProfessorOverview(activeDemands, summaries) {
     ? top.name + "(" + top.count + "건)"
     : "없음";
   $("prof-overview-extra").textContent = "미확인 추가 의견 " + unconfirmed + "건";
+}
+
+function decisionStatusBadge(demand) {
+  var decision = findDecisionForDemand(state.decisions || [], demand);
+  if (!decision) return '<span class="badge pending">검토 중</span>';
+  var status = normalizeStatus(decision.status);
+  var cls = "badge pending";
+  if (status === DECISION_STATUS.OPEN) cls = "badge ok";
+  else if (status === DECISION_STATUS.REVISE) cls = "badge revise";
+  else if (status === DECISION_STATUS.REJECT) cls = "badge reject";
+  return '<span class="' + cls + '">' + escapeHtml(status || "검토 중") + "</span>";
+}
+
+function renderAllDemandsList() {
+  var root = $("all-demands-list");
+  if (!root) return;
+  var activeDemands = getAnalysisDemands();
+  var summaries = buildClusterSummaries(activeDemands);
+  if (!summaries.length) {
+    root.innerHTML = '<p class="empty-block">표시할 수요 항목이 없습니다.</p>';
+    return;
+  }
+  root.innerHTML = summaries
+    .map(function (cluster, idx) {
+      var demands = getClusterDemands(activeDemands, cluster.id);
+      var cards = demands.length
+        ? demands
+            .map(function (demand) {
+              return (
+                '<article class="all-demand-card">' +
+                '<div class="all-demand-card-head">' +
+                "<strong>" +
+                escapeHtml(demand.subject) +
+                "</strong>" +
+                decisionStatusBadge(demand) +
+                "</div>" +
+                '<p class="muted">' +
+                escapeHtml(demand.grade) +
+                "학년 · " +
+                escapeHtml(demand.career) +
+                " · " +
+                escapeHtml(formatAuthorLabel(demand)) +
+                "</p>" +
+                "<p><strong>요청 사유:</strong> " +
+                escapeHtml(demand.reason) +
+                "</p>" +
+                "</article>"
+              );
+            })
+            .join("")
+        : '<p class="muted">이 군집에 표시할 수요가 없습니다.</p>';
+      return (
+        '<section class="all-demands-group">' +
+        "<h4>TOP " +
+        (idx + 1) +
+        " · " +
+        escapeHtml(cluster.name) +
+        ' <span class="chip">' +
+        demands.length +
+        "건</span></h4>" +
+        '<div class="all-demands-group-list">' +
+        cards +
+        "</div>" +
+        "</section>"
+      );
+    })
+    .join("");
+}
+
+function refreshAllDemandsIfOpen() {
+  var list = $("all-demands-list");
+  if (list && !list.hidden) renderAllDemandsList();
+}
+
+function focusRecommendCluster(clusterId) {
+  var target = null;
+  document.querySelectorAll("#match-cards .recommend-card").forEach(function (card) {
+    card.classList.remove("is-focused");
+    if (card.getAttribute("data-cluster-id") === clusterId) target = card;
+  });
+  if (!target) return;
+  target.classList.add("is-focused");
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  clearTimeout(focusRecommendCluster._timer);
+  focusRecommendCluster._timer = setTimeout(function () {
+    target.classList.remove("is-focused");
+  }, 1600);
 }
 
 function renderProfessorDashboard() {
@@ -880,6 +974,14 @@ function renderProfessorDashboard() {
               recommendHtml +
               "</div>" +
               "</div>" +
+              '<div class="recommend-card-actions">' +
+              '<button type="button" class="btn btn-primary btn-sm" data-go-decide-cluster="' +
+              escapeHtml(c.id) +
+              '">이 군집 결정 작성 ↓</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-go-recommend-cluster="' +
+              escapeHtml(c.id) +
+              '">이 군집 추천 과목 보기 →</button>' +
+              "</div>" +
               "</article>"
             );
           })
@@ -910,6 +1012,7 @@ function renderProfessorDashboard() {
   $("dec-substitute").innerHTML = buildSubstituteOptionsHtml(
     $("dec-substitute").value
   );
+  refreshAllDemandsIfOpen();
 }
 
 function buildSubstituteOptionsHtml(selectedId) {
@@ -2359,35 +2462,49 @@ function bindProfessorPage() {
   $("btn-close-detail").addEventListener("click", function () {
     $("cluster-detail").hidden = true;
   });
-  var goDecisionBtn = $("btn-go-decision");
-  if (goDecisionBtn) {
-    goDecisionBtn.addEventListener("click", function () {
+  var toggleAllDemands = $("btn-toggle-all-demands");
+  if (toggleAllDemands) {
+    toggleAllDemands.addEventListener("click", function () {
+      var list = $("all-demands-list");
+      if (!list) return;
+      var open = list.hidden;
+      list.hidden = !open;
+      if (open) renderAllDemandsList();
+      toggleAllDemands.setAttribute("aria-expanded", open ? "true" : "false");
+      toggleAllDemands.textContent = open ? "모든 항목 접기" : "모든 항목 보기";
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var decideBtn = e.target.closest("[data-go-decide-cluster]");
+    if (decideBtn) {
+      var decideId = decideBtn.getAttribute("data-go-decide-cluster");
+      if (!decideId) return;
+      switchTab("decide");
+      var select = $("dec-cluster");
+      if (select) {
+        select.value = decideId;
+        renderDecisionDemandList(decideId);
+      }
+      if ($("dec-status")) $("dec-status").value = "";
+      if ($("dec-reason-code")) $("dec-reason-code").value = "";
+      if ($("dec-reason-text")) $("dec-reason-text").value = "";
+      if ($("dec-substitute")) $("dec-substitute").value = "";
+      if ($("dec-save-msg")) $("dec-save-msg").textContent = "";
       var form = $("decision-form");
       if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }
-  var goRecommendBtn = $("btn-go-recommend");
-  if (goRecommendBtn) {
-    goRecommendBtn.addEventListener("click", function () {
-      var activeClusterId = openClusterDetail._activeId || "";
-      if (!activeClusterId) return;
-      if ((renderProfessorDashboard._matchFilter || "ALL") !== "ALL") {
-        renderProfessorDashboard._matchFilter = "ALL";
-        syncRecommendFilterButtons();
-      }
-      switchTab("recommend");
-      document.querySelectorAll("#match-cards .recommend-card.is-highlighted").forEach(function (card) {
-        card.classList.remove("is-highlighted");
-      });
-      var target = null;
-      document.querySelectorAll("#match-cards .recommend-card").forEach(function (card) {
-        if (card.getAttribute("data-cluster-id") === activeClusterId) target = card;
-      });
-      if (!target) return;
-      target.classList.add("is-highlighted");
-      target.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-  }
+      return;
+    }
+    var recommendJump = e.target.closest("[data-go-recommend-cluster]");
+    if (!recommendJump) return;
+    var recommendId = recommendJump.getAttribute("data-go-recommend-cluster");
+    if (!recommendId) return;
+    if ((renderProfessorDashboard._matchFilter || "ALL") !== "ALL") {
+      renderProfessorDashboard._matchFilter = "ALL";
+      syncRecommendFilterButtons();
+    }
+    switchTab("recommend");
+    focusRecommendCluster(recommendId);
+  });
   var recommendFilterBar = $("recommend-filter-bar");
   if (recommendFilterBar) {
     recommendFilterBar.addEventListener("click", function (e) {
@@ -2660,7 +2777,8 @@ function bindProfessorPage() {
     updateChrome();
     if (
       $("panel-analysis").classList.contains("active") ||
-      ($("panel-recommend") && $("panel-recommend").classList.contains("active"))
+      ($("panel-recommend") && $("panel-recommend").classList.contains("active")) ||
+      ($("panel-decide") && $("panel-decide").classList.contains("active"))
     ) {
       renderProfessorDashboard();
     }
