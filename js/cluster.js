@@ -31,6 +31,64 @@ function isInvalidDemandText(subject) {
   for (let i = 0; i < badWords.length; i++) {
     if (compact.indexOf(badWords[i]) !== -1) return true;
   }
+  // 무의미·장난성 단어. 문장 안에 일부만 포함된 정상 과목명(예: AI 테스트 기법)은 통과.
+  const meaninglessWords = [
+    "아무거나",
+    "아무거",
+    "몰라",
+    "몰라요",
+    "모름",
+    "없음",
+    "없어요",
+    "글쎄",
+    "글쎄요",
+    "그냥",
+    "테스트",
+    "test",
+    "asdf",
+    "qwer",
+    "1234",
+    "기타",
+  ];
+  const meaninglessSet = {};
+  for (let m = 0; m < meaninglessWords.length; m++) {
+    meaninglessSet[meaninglessWords[m]] = true;
+  }
+  if (meaninglessSet[compact]) return true;
+  const tokens = s.toLowerCase().split(/\s+/).filter(function (token) {
+    return token;
+  });
+  if (
+    tokens.length > 0 &&
+    tokens.every(function (token) {
+      return !!meaninglessSet[token];
+    })
+  ) {
+    return true;
+  }
+  // 공백 없이 무의미 단어만 이어 붙인 경우 (테스트테스트, 그냥없음)
+  const wordsByLength = meaninglessWords.slice().sort(function (a, b) {
+    return b.length - a.length;
+  });
+  let cursor = 0;
+  let pieceCount = 0;
+  while (cursor < compact.length) {
+    let matched = "";
+    for (let w = 0; w < wordsByLength.length; w++) {
+      const word = wordsByLength[w];
+      if (compact.indexOf(word, cursor) === cursor) {
+        matched = word;
+        break;
+      }
+    }
+    if (!matched) {
+      pieceCount = 0;
+      break;
+    }
+    cursor += matched.length;
+    pieceCount += 1;
+  }
+  if (pieceCount > 0 && cursor === compact.length) return true;
   return false;
 }
 
