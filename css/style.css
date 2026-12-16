@@ -339,53 +339,107 @@ h4 {
   color: #ffffff;
 }
 
+.mobile-bar,
+.mobile-backdrop,
+.mobile-close-btn {
+  display: none;
+}
+
 @media (max-width: 960px) {
   body:not(:has(.login-shell)) {
     padding-left: 0;
   }
 
-  .portal-layout {
-    width: min(1180px, calc(100% - 1.25rem));
-    padding-top: 0.85rem;
+  .mobile-bar {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.72rem 1rem;
+    background: #172B4D;
+    color: #ffffff;
+    border-bottom: 1px solid #0F1E36;
   }
 
-  .portal-sidebar {
-    position: relative;
-    top: auto;
-    left: auto;
-    bottom: auto;
-    width: 100%;
-    height: auto;
-    border-right: none;
-    border-radius: 0 0 18px 18px;
-  }
-
-  .sidebar-nav {
-    flex: none;
-    flex-direction: row;
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-
-  .sidebar-nav .tab-btn {
-    width: auto;
-    flex: 1 1 auto;
+  .mobile-menu-btn {
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
-    text-align: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-size: 1.15rem;
+    cursor: pointer;
   }
 
-  .sidebar-foot {
-    margin-top: 0.85rem;
+  .mobile-bar-title {
+    font-weight: 800;
+    font-size: 1rem;
+    letter-spacing: -0.02em;
   }
 
-  .sidebar-actions {
-    flex-direction: row;
-    flex-wrap: wrap;
+  .mobile-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    cursor: pointer;
   }
 
-  .sidebar-actions .btn:not([hidden]) {
-    width: auto;
-    flex: 1 1 8rem;
+  body:not(:has(.login-shell)) .topbar,
+  body:not(:has(.login-shell)) .portal-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 264px;
+    height: 100vh;
+    z-index: 60;
+    transform: translateX(-100%);
+    transition: transform 0.24s ease;
+  }
+
+  body.sidebar-open:not(:has(.login-shell)) .topbar,
+  body.sidebar-open:not(:has(.login-shell)) .portal-sidebar {
+    transform: translateX(0);
+  }
+
+  body.sidebar-open .mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(2px);
+  }
+
+  body:not(:has(.login-shell)) .portal-layout {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body:not(:has(.login-shell)) .portal-sidebar .topbar-brand {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  body:not(:has(.login-shell)) .wrap {
+    width: calc(100% - 1.5rem);
+    margin-left: auto;
+    margin-right: auto;
+    padding: 1.1rem 0 3rem;
   }
 }
 

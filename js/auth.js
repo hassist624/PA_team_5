@@ -353,3 +353,33 @@ function defaultHomeForRole(role) {
   if (role === ROLES.ADMIN) return "index.html";
   return "a.html";
 }
+
+document.addEventListener("DOMContentLoaded", function () {
+  var menuBtn = document.getElementById("mobile-menu-btn");
+  var closeBtn = document.getElementById("mobile-close-btn");
+  var backdrop = document.getElementById("mobile-backdrop");
+  if (!menuBtn || !closeBtn || !backdrop) return;
+
+  function openSidebar() {
+    document.body.classList.add("sidebar-open");
+    backdrop.hidden = false;
+    menuBtn.setAttribute("aria-expanded", "true");
+  }
+
+  function closeSidebar() {
+    document.body.classList.remove("sidebar-open");
+    backdrop.hidden = true;
+    menuBtn.setAttribute("aria-expanded", "false");
+  }
+
+  menuBtn.addEventListener("click", openSidebar);
+  closeBtn.addEventListener("click", closeSidebar);
+  backdrop.addEventListener("click", closeSidebar);
+
+  var tabButtons = document.querySelectorAll(
+    ".portal-sidebar .tab-btn, .topbar .tab-btn"
+  );
+  for (var i = 0; i < tabButtons.length; i++) {
+    tabButtons[i].addEventListener("click", closeSidebar);
+  }
+});
