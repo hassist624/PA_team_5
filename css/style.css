@@ -256,6 +256,7 @@ textarea {
   padding: 0.7rem 1.05rem;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .btn-primary {
@@ -340,6 +341,11 @@ th {
   color: var(--brand-deep);
   font-size: 0.8rem;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+td {
+  word-break: keep-all;
 }
 
 tr:last-child td {
@@ -364,6 +370,8 @@ tr:last-child td {
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge.ok {

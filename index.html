@@ -36,6 +36,18 @@
       #admin-status {
         margin: 0 0 0.75rem;
       }
+
+      #demand-table,
+      #extra-table {
+        min-width: 820px;
+      }
+
+      #demand-table td:nth-child(1),
+      #demand-table td:nth-child(2),
+      #demand-table td:nth-child(3),
+      #demand-table td:nth-child(8) {
+        white-space: nowrap;
+      }
     </style>
   </head>
   <body>
@@ -712,10 +724,17 @@
         return notes;
       }
 
-      /* 수요는 사유 검사에 더해, 희망 과목에 욕설·비방이 있을 때도 표시합니다. */
+      /* 수요는 사유 검사에 더해, 희망 과목의 반복 글자와 욕설·비방도 표시합니다. */
       function demandSuspicionNotes(demand) {
         var notes = suspicionNotes(demand && demand.reason);
-        var subjectHit = hasAbusiveText(demand && demand.subject);
+        var subject = String((demand && demand.subject) || "");
+        if (/(.)\1\1/.test(subject) && notes.indexOf("같은 글자 반복") === -1) {
+          notes.push("같은 글자 반복");
+        }
+        if (/[ㄱ-ㅎㅏ-ㅣ]{2,}/.test(subject) && notes.indexOf("자음·모음 반복") === -1) {
+          notes.push("자음·모음 반복");
+        }
+        var subjectHit = hasAbusiveText(subject);
         if (subjectHit && notes.indexOf("욕설·비방 의심") === -1) {
           notes.push("욕설·비방 의심");
         }
