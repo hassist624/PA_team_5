@@ -44,16 +44,55 @@
 
       #demand-table td:nth-child(1),
       #demand-table td:nth-child(2),
-      #demand-table td:nth-child(3),
       #demand-table td:nth-child(8) {
         white-space: nowrap;
       }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <header class="hero">
-        <p class="eyebrow">관리자화면</p>
+    <div class="portal-layout">
+      <aside class="portal-sidebar" aria-label="화면 메뉴">
+        <div class="topbar-brand">
+          <span>PA Innovation Lab</span>
+          <span class="chip site-pill">관리자 포털</span>
+        </div>
+        <nav class="sidebar-nav">
+          <button type="button" class="tab-btn active" data-tab="demands">
+            수요 목록 점검
+          </button>
+          <button type="button" class="tab-btn" data-tab="extra-admin">
+            추가 의견함 점검
+          </button>
+          <button type="button" class="tab-btn" data-tab="metrics">
+            현황·이행률
+          </button>
+          <button type="button" class="tab-btn" data-tab="summary">
+            추후 개편 요약
+          </button>
+          <button type="button" class="tab-btn" data-tab="portal">
+            화면 이동
+          </button>
+        </nav>
+        <div class="sidebar-foot">
+          <div class="sidebar-stats">
+            <span class="chip">수요 <strong id="demand-count">0</strong>건</span>
+            <span class="chip"
+              >검토·공개 <strong id="completion-rate">0</strong>%</span
+            >
+          </div>
+          <div class="sidebar-actions">
+            <button type="button" class="btn btn-ghost" id="hub-refresh">
+              새로고침
+            </button>
+            <button type="button" class="btn btn-ghost" id="hub-logout">
+              로그아웃
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="wrap">
+      <section class="page-banner">
         <h1>
           재학생 진로·수강 수요 분석 및 교과목 추천 -
           <span style="color: #1d4ed8;">관리자 화면</span>
@@ -64,14 +103,6 @@
           있습니다.
         </p>
         <div class="meta-row">
-          <span class="chip site-pill">관리자화면</span>
-          <span class="chip">수요 <strong id="demand-count">0</strong>건</span>
-          <span class="chip"
-            >검토·공개 <strong id="completion-rate">0</strong>%</span
-          >
-          <button type="button" class="btn btn-ghost" id="hub-refresh">
-            새로고침
-          </button>
           <button type="button" class="btn btn-ghost" id="hub-clear-all">
             데이터 초기화
           </button>
@@ -87,29 +118,8 @@
             accept=".json,application/json"
             hidden
           />
-          <button type="button" class="btn btn-ghost" id="hub-logout">
-            로그아웃
-          </button>
         </div>
-      </header>
-
-      <nav class="tabs" aria-label="관리자 화면">
-        <button type="button" class="tab-btn active" data-tab="demands">
-          수요 목록 점검
-        </button>
-        <button type="button" class="tab-btn" data-tab="extra-admin">
-          추가 의견함 점검
-        </button>
-        <button type="button" class="tab-btn" data-tab="metrics">
-          현황·이행률
-        </button>
-        <button type="button" class="tab-btn" data-tab="summary">
-          추후 개편 요약
-        </button>
-        <button type="button" class="tab-btn" data-tab="portal">
-          화면 이동
-        </button>
-      </nav>
+      </section>
 
       <p class="form-msg" id="admin-status" role="status"></p>
 
@@ -280,6 +290,7 @@
           </a>
         </div>
       </section>
+      </div>
     </div>
     <div
       class="move-notice"
@@ -770,11 +781,20 @@
         body.innerHTML = list
           .map(function (demand) {
             var notes = demandSuspicionNotes(demand);
+            var fullId = String(demand.id == null ? "" : demand.id);
+            var idHtml =
+              fullId.length > 12
+                ? '<span title="' +
+                  escapeHtml(fullId) +
+                  '">' +
+                  escapeHtml(fullId.slice(0, 8)) +
+                  "</span>"
+                : escapeHtml(fullId);
             var cancelBadge = demand.cancelled
-              ? ' <span class="badge sub">취소됨</span>'
+              ? '<span class="badge sub">취소됨</span>'
               : "";
             var badge = notes.length
-              ? ' <span class="badge reject">' + escapeHtml(notes.join(", ")) + "</span>"
+              ? '<span class="badge reject">' + escapeHtml(notes.join(", ")) + "</span>"
               : "";
             var currentCid = assignClusterId(demand);
             var optionsHtml = moveOptions
@@ -796,9 +816,10 @@
               (notes.length ? ' class="suspect"' : "") +
               ">" +
               "<td>" +
-              escapeHtml(demand.id) +
-              cancelBadge +
-              badge +
+              idHtml +
+              (cancelBadge || badge
+                ? '<div class="demand-id-badges">' + cancelBadge + badge + "</div>"
+                : "") +
               "</td>" +
               "<td>" +
               escapeHtml(demand.grade) +

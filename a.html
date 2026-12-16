@@ -70,61 +70,66 @@
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <header class="hero site-a">
-        <p class="eyebrow">학생화면</p>
+    <div class="portal-layout">
+      <aside class="portal-sidebar" aria-label="화면 메뉴">
+        <div class="topbar-brand">
+          <span>PA Innovation Lab</span>
+          <span class="chip site-pill">학생 포털</span>
+        </div>
+        <nav class="sidebar-nav">
+          <button type="button" class="tab-btn active" data-tab="input">
+            수요 입력
+          </button>
+          <button type="button" class="tab-btn" data-tab="mine">
+            내 신청 내역
+          </button>
+          <button type="button" class="tab-btn" data-tab="result">
+            현황 · 이행률
+          </button>
+          <button type="button" class="tab-btn" data-tab="summary">
+            추후 개편 요약
+          </button>
+          <button type="button" class="tab-btn" data-tab="inbox">
+            추가 의견함
+          </button>
+        </nav>
+        <div class="sidebar-foot">
+          <div class="sidebar-stats">
+            <span class="chip"
+              >내 신청 <strong id="my-demand-count">0</strong>건</span
+            >
+            <span class="chip"
+              >검토·공개 <strong id="completion-rate">0</strong>%</span
+            >
+          </div>
+          <div class="sidebar-actions">
+            <button type="button" class="btn btn-ghost" id="btn-refresh">
+              새로고침
+            </button>
+            <a class="btn btn-ghost" id="link-admin" href="index.html" hidden
+              >관리자화면</a
+            >
+            <button type="button" class="btn btn-ghost" id="btn-logout">
+              로그아웃
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="wrap">
+      <section class="page-banner">
         <h1>개설 희망 교과목 신청 · 결과 현황</h1>
         <p>
           희망 진로와 관련하여 학과에 개설되길 바라는 전공 교과목이나
           보완되었으면 하는 강의 주제를 입력해 주세요. 응답 내용은 교수님께
           전달되어 향후 교육과정 개편 및 신규 강의 개설 검토에 활용됩니다.
         </p>
-        <div class="meta-row">
-          <span class="chip site-pill">학생화면</span>
-          <span class="chip"
-            >내 신청 <strong id="my-demand-count">0</strong>건</span
-          >
-          <span class="chip"
-            >검토·공개 <strong id="completion-rate">0</strong>%</span
-          >
-          <button type="button" class="btn btn-ghost" id="btn-refresh">
-            새로고침
-          </button>
-          <a class="btn btn-ghost" id="link-admin" href="index.html" hidden
-            >관리자화면</a
-          >
-          <button type="button" class="btn btn-ghost" id="btn-logout">
-            로그아웃
-          </button>
-        </div>
-      </header>
-
-      <nav class="tabs" aria-label="학생 화면">
-        <button type="button" class="tab-btn active" data-tab="input">
-          수요 입력
-        </button>
-        <button type="button" class="tab-btn" data-tab="mine">
-          내 신청 내역
-        </button>
-        <button type="button" class="tab-btn" data-tab="result">
-          현황 · 이행률
-        </button>
-        <button type="button" class="tab-btn" data-tab="summary">
-          추후 개편 요약
-        </button>
-        <button type="button" class="tab-btn" data-tab="inbox">
-          추가 의견함
-        </button>
-      </nav>
+      </section>
 
       <section class="panel active" id="panel-input">
         <h2>개설 희망 교과목 신청</h2>
-        <p class="lead">
-          *동일한 계정으로 동일한 내용은 중복으로 제출할 수 없습니다.<br />
-          *신청 상태(대기·승인·반려·취소)는 「내 신청 내역」에서 확인할 수
-          있으며, 대기 중인 건은 바로 취소할 수 있습니다.
-        </p>
-        <form id="demand-form" class="card-soft" novalidate>
+        <div class="grid-2">
+          <form id="demand-form" class="card-soft" novalidate>
             <div class="field">
               <label for="field-grade">학년</label>
               <select id="field-grade" name="grade">
@@ -166,6 +171,33 @@
             </div>
             <p class="form-msg ok" id="submit-result"></p>
           </form>
+
+          <aside class="card-soft">
+            <h3>신청이 처리되는 흐름</h3>
+            <ol class="hint-list">
+              <li>
+                <strong>수요 접수</strong> — 희망 교과목과 개설 사유를 제출합니다.
+              </li>
+              <li>
+                <strong>교수님 정기 검토</strong> — 분기·학기별 정기 검토에서
+                개설·개편 여부를 결정합니다.
+              </li>
+              <li>
+                <strong>결과 공개 및 추가 의견 환류</strong> — 검토 결과가
+                공개되고, 미반영 건은 추가 의견함에서 대안을 제안할 수 있습니다.
+              </li>
+            </ol>
+            <h3>작성 유의사항</h3>
+            <ul class="hint-list">
+              <li>동일한 계정으로 동일한 내용은 중복으로 제출할 수 없습니다.</li>
+              <li>장난성 입력, 의미 없는 반복 문자, 욕설은 금지됩니다.</li>
+              <li>
+                신청 상태(대기·승인·반려·취소)는 「내 신청 내역」에서 확인하고,
+                대기 중인 건은 바로 취소할 수 있습니다.
+              </li>
+            </ul>
+          </aside>
+        </div>
       </section>
 
       <section class="panel" id="panel-mine">
@@ -271,6 +303,7 @@
         </div>
         <div id="inbox-cards" class="result-cards"></div>
       </section>
+      </div>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

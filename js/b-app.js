@@ -44,6 +44,16 @@ function updateChrome() {
   }
 }
 
+function syncRecommendFilterButtons() {
+  var current = renderProfessorDashboard._matchFilter || "ALL";
+  document.querySelectorAll("#recommend-filter-bar [data-match-filter]").forEach(function (btn) {
+    var on = btn.getAttribute("data-match-filter") === current;
+    btn.classList.toggle("btn-primary", on);
+    btn.classList.toggle("btn-ghost", !on);
+    btn.classList.toggle("active", on);
+  });
+}
+
 function switchTab(tabId) {
   document.querySelectorAll(".tab-btn").forEach(function (btn) {
     btn.classList.toggle("active", btn.dataset.tab === tabId);
@@ -52,7 +62,7 @@ function switchTab(tabId) {
     panel.classList.toggle("active", panel.id === "panel-" + tabId);
   });
   if (tabId === "metrics") renderMetricsBoard();
-  if (tabId === "analysis") renderProfessorDashboard();
+  if (tabId === "analysis" || tabId === "recommend") renderProfessorDashboard();
   if (tabId === "decisions") renderDecisionsHistory();
   if (tabId === "summary") reloadCurriculumSummaries();
   if (tabId === "extra") renderExtraBoard();
@@ -441,10 +451,10 @@ function renderMetricsResults(openClusterId) {
 }
 
 var GRADE_COLORS = {
-  1: "#0b5f6b",
-  2: "#2a9d8f",
-  3: "#c45c26",
-  4: "#e9c46a",
+  1: "#172554",
+  2: "#1e40af",
+  3: "#64748b",
+  4: "#bfdbfe",
 };
 
 function getAnalysisDemands() {
@@ -650,7 +660,7 @@ function openClusterDetail(clusterId) {
         describeSlice(cx, cy, r, s.start, s.end) +
         '" fill="' +
         s.color +
-        '"><title>' +
+        '" stroke="#ffffff" stroke-width="2"><title>' +
         s.grade +
         "학년 " +
         s.ratio +
@@ -662,7 +672,7 @@ function openClusterDetail(clusterId) {
   $("detail-pie").innerHTML =
     '<svg viewBox="0 0 180 180" class="pie-svg" aria-label="학년 비율 원형그래프">' +
     (paths ||
-      '<circle cx="90" cy="90" r="78" fill="#d9e4ea"></circle>') +
+      '<circle cx="90" cy="90" r="78" fill="#e2e8f0"></circle>') +
     '<circle cx="90" cy="90" r="42" fill="#fff"></circle>' +
     '<text x="90" y="86" text-anchor="middle" class="pie-center-label">총</text>' +
     '<text x="90" y="106" text-anchor="middle" class="pie-center-value">' +
@@ -741,13 +751,67 @@ function openClusterDetail(clusterId) {
         .join("")
     : '<li class="muted">사유가 없습니다.</li>';
 
+  var decCluster = $("dec-cluster");
+  if (decCluster) {
+    var previousCluster = decCluster.value;
+    decCluster.value = clusterId;
+    var appliedCluster = decCluster.value === clusterId;
+    renderDecisionDemandList(clusterId);
+    if (appliedCluster && previousCluster !== clusterId) {
+      if ($("dec-status")) $("dec-status").value = "";
+      if ($("dec-reason-code")) $("dec-reason-code").value = "";
+      if ($("dec-reason-text")) $("dec-reason-text").value = "";
+      if ($("dec-substitute")) $("dec-substitute").value = "";
+      if ($("dec-save-msg")) $("dec-save-msg").textContent = "";
+    }
+  }
+
   $("cluster-detail").hidden = false;
   $("cluster-detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function renderProfessorOverview(activeDemands, summaries) {
+  var totalEl = $("prof-overview-total");
+  if (!totalEl) return;
+  var demands = activeDemands || [];
+  var pending = 0;
+  var decided = 0;
+  var opened = 0;
+  var revised = 0;
+  var rejected = 0;
+  demands.forEach(function (demand) {
+    var decision = findDecisionForDemand(state.decisions || [], demand);
+    if (!decision) {
+      pending += 1;
+      return;
+    }
+    decided += 1;
+    var status = normalizeStatus(decision.status);
+    if (status === DECISION_STATUS.OPEN) opened += 1;
+    else if (status === DECISION_STATUS.REVISE) revised += 1;
+    else if (status === DECISION_STATUS.REJECT) rejected += 1;
+  });
+  var top = summaries && summaries.length ? summaries[0] : null;
+  var semesterEl = $("analysis-semester");
+  var semester = semesterEl ? semesterEl.value : "ALL";
+  var unconfirmed = (state.extraOpinions || []).filter(function (opinion) {
+    return !opinion.professorConfirmed && matchesSemester(opinion, semester);
+  }).length;
+  totalEl.textContent = demands.length + "건";
+  $("prof-overview-pending").textContent = pending + "건";
+  $("prof-overview-decided").textContent = decided + "건";
+  $("prof-overview-decided-detail").textContent =
+    "개설 " + opened + " · 개편 " + revised + " · 미반영 " + rejected;
+  $("prof-overview-top").textContent = top
+    ? top.name + "(" + top.count + "건)"
+    : "없음";
+  $("prof-overview-extra").textContent = "미확인 추가 의견 " + unconfirmed + "건";
 }
 
 function renderProfessorDashboard() {
   var activeDemands = getAnalysisDemands();
   var summaries = buildClusterSummaries(activeDemands);
+  renderProfessorOverview(activeDemands, summaries);
 
   renderClusterCharts(summaries, activeDemands);
 
@@ -761,37 +825,69 @@ function renderProfessorDashboard() {
     }
   }
 
-  $("match-tbody").innerHTML = summaries
-    .map(function (c) {
-      var match = matchCoursesForCluster(c);
-      return (
-        "<tr>" +
-        "<td>" +
-        escapeHtml(c.name) +
-        " <span class='muted'>(" +
-        c.count +
-        ")</span></td>" +
-        "<td>" +
-        escapeHtml(match.matchType) +
-        "</td>" +
-        "<td>" +
-        escapeHtml(
-          match.matchedCourse ? courseDisplayName(match.matchedCourse) : "-"
-        ) +
-        "</td>" +
-        "<td>" +
-        (match.recommendCourses && match.recommendCourses.length
-          ? match.recommendCourses
-              .map(function (course) {
-                return escapeHtml(courseDisplayName(course));
-              })
-              .join("<br />")
-          : "-") +
-        "</td>" +
-        "</tr>"
-      );
-    })
-    .join("");
+  var matchRoot = $("match-cards");
+  if (matchRoot) {
+    var matchFilter = renderProfessorDashboard._matchFilter || "ALL";
+    var visibleSummaries =
+      matchFilter === "ALL"
+        ? summaries
+        : summaries.filter(function (c) {
+            return matchCoursesForCluster(c).matchType === matchFilter;
+          });
+    matchRoot.innerHTML = visibleSummaries.length
+      ? visibleSummaries
+          .map(function (c) {
+            var match = matchCoursesForCluster(c);
+            var badgeClass = "badge pending";
+            if (match.matchType === "개설 추천") badgeClass = "badge revise";
+            else if (match.matchType === "개편 추천") badgeClass = "badge ok";
+            var currentHtml = match.matchedCourse
+              ? escapeHtml(courseDisplayName(match.matchedCourse))
+              : '<span class="muted">해당 과목 없음 (신규 개설 검토)</span>';
+            var recommendHtml =
+              match.recommendCourses && match.recommendCourses.length
+                ? '<div class="course-chip-list">' +
+                  match.recommendCourses
+                    .map(function (course) {
+                      return (
+                        '<span class="course-chip">' +
+                        escapeHtml(courseDisplayName(course)) +
+                        "</span>"
+                      );
+                    })
+                    .join("") +
+                  "</div>"
+                : "-";
+            return (
+              '<article class="recommend-card" data-cluster-id="' +
+              escapeHtml(c.id) +
+              '">' +
+              '<header class="recommend-card-head">' +
+              '<div class="recommend-card-title"><strong>' +
+              escapeHtml(c.name) +
+              '</strong><span class="chip">' +
+              c.count +
+              "건</span></div>" +
+              '<span class="' +
+              badgeClass +
+              '">' +
+              escapeHtml(match.matchType) +
+              "</span>" +
+              "</header>" +
+              '<div class="recommend-compare">' +
+              '<div class="recommend-col"><span class="recommend-col-label">현행 · 가천대 행정학과</span>' +
+              currentHtml +
+              "</div>" +
+              '<div class="recommend-col"><span class="recommend-col-label">추천 · 타대학 참고 과목</span>' +
+              recommendHtml +
+              "</div>" +
+              "</div>" +
+              "</article>"
+            );
+          })
+          .join("")
+      : '<p class="empty-block">선택한 매칭 유형의 군집이 없습니다.</p>';
+  }
 
   var select = $("dec-cluster");
   var prev = select.value;
@@ -1138,6 +1234,36 @@ function renderDecisionsHistory(editingDemandId, openClusterId) {
       }).length;
       var pendingCount = clusterDemands.length - completedCount;
       var isOpen = activeClusterId === c.id;
+      var statusCounts = { 개설: 0, 개편: 0, 미반영: 0, 대기: 0 };
+      clusterDemands.forEach(function (d) {
+        var dec = findDecisionForDemand(state.decisions || [], d);
+        var label = dec ? normalizeStatus(dec.status) : "검토 중";
+        if (label === "개설") statusCounts["개설"] += 1;
+        else if (label === "개편") statusCounts["개편"] += 1;
+        else if (label === "미반영") statusCounts["미반영"] += 1;
+        else statusCounts["대기"] += 1;
+      });
+      var detailBadges = [
+        ["개설", "badge ok"],
+        ["개편", "badge revise"],
+        ["미반영", "badge reject"],
+        ["대기", "badge pending"],
+      ]
+        .filter(function (item) {
+          return statusCounts[item[0]] > 0;
+        })
+        .map(function (item) {
+          return (
+            '<span class="' +
+            item[1] +
+            '">' +
+            item[0] +
+            " " +
+            statusCounts[item[0]] +
+            "</span>"
+          );
+        })
+        .join("");
       var statusBadge =
         pendingCount === 0
           ? '<span class="badge ok">전체 처리완료</span>'
@@ -1222,7 +1348,10 @@ function renderDecisionsHistory(editingDemandId, openClusterId) {
         "건 · " +
         (isOpen ? "클릭하여 접기" : "클릭하여 세부 수요 및 결정 내용 보기") +
         "</p></div>" +
+        '<div class="dec-header-badges">' +
         statusBadge +
+        detailBadges +
+        "</div>" +
         "</header>" +
         detailsHtml +
         "</article>"
@@ -2136,12 +2265,32 @@ function runReferenceCourseSearch() {
     });
 }
 
+function resetReferenceCourseSearch() {
+  refCourseSearchSerial += 1;
+  refCourseFiltered = [];
+  refCourseVisible = 0;
+  var input = $("ref-course-search");
+  var exclude = $("ref-exclude-special");
+  var list = $("ref-course-list");
+  var more = $("btn-ref-course-more");
+  var status = $("ref-course-status");
+  if (input) input.value = "";
+  if (exclude) exclude.checked = true;
+  if (list) list.innerHTML = "";
+  if (more) more.hidden = true;
+  if (status) {
+    status.textContent = "과목명, 전공 주제 또는 대학명을 입력해 검색하세요.";
+  }
+}
+
 function bindReferenceCourseSearch() {
   var input = $("ref-course-search");
   var button = $("btn-ref-course-search");
+  var reset = $("btn-ref-course-reset");
   var exclude = $("ref-exclude-special");
   var more = $("btn-ref-course-more");
   if (button) button.addEventListener("click", runReferenceCourseSearch);
+  if (reset) reset.addEventListener("click", resetReferenceCourseSearch);
   if (input) {
     input.addEventListener("keydown", function (event) {
       if (event.key === "Enter") {
@@ -2212,6 +2361,45 @@ function bindProfessorPage() {
   $("btn-close-detail").addEventListener("click", function () {
     $("cluster-detail").hidden = true;
   });
+  var goDecisionBtn = $("btn-go-decision");
+  if (goDecisionBtn) {
+    goDecisionBtn.addEventListener("click", function () {
+      var form = $("decision-form");
+      if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+  var goRecommendBtn = $("btn-go-recommend");
+  if (goRecommendBtn) {
+    goRecommendBtn.addEventListener("click", function () {
+      var activeClusterId = openClusterDetail._activeId || "";
+      if (!activeClusterId) return;
+      if ((renderProfessorDashboard._matchFilter || "ALL") !== "ALL") {
+        renderProfessorDashboard._matchFilter = "ALL";
+        syncRecommendFilterButtons();
+      }
+      switchTab("recommend");
+      document.querySelectorAll("#match-cards .recommend-card.is-highlighted").forEach(function (card) {
+        card.classList.remove("is-highlighted");
+      });
+      var target = null;
+      document.querySelectorAll("#match-cards .recommend-card").forEach(function (card) {
+        if (card.getAttribute("data-cluster-id") === activeClusterId) target = card;
+      });
+      if (!target) return;
+      target.classList.add("is-highlighted");
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+  var recommendFilterBar = $("recommend-filter-bar");
+  if (recommendFilterBar) {
+    recommendFilterBar.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-match-filter]");
+      if (!btn || !recommendFilterBar.contains(btn)) return;
+      renderProfessorDashboard._matchFilter = btn.getAttribute("data-match-filter") || "ALL";
+      syncRecommendFilterButtons();
+      renderProfessorDashboard();
+    });
+  }
   $("btn-refresh").addEventListener("click", function () {
     refreshSharedState()
       .then(function (next) {
@@ -2472,7 +2660,12 @@ function bindProfessorPage() {
     if (!state || next.updatedAt === state.updatedAt) return;
     state = next;
     updateChrome();
-    if ($("panel-analysis").classList.contains("active")) renderProfessorDashboard();
+    if (
+      $("panel-analysis").classList.contains("active") ||
+      ($("panel-recommend") && $("panel-recommend").classList.contains("active"))
+    ) {
+      renderProfessorDashboard();
+    }
     if ($("panel-decisions").classList.contains("active")) renderDecisionsHistory();
     if ($("panel-metrics").classList.contains("active")) renderMetricsBoard();
     if ($("panel-summary").classList.contains("active")) renderSummary();

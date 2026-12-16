@@ -19,6 +19,9 @@ function validateDemandInput(form) {
     errors.subject = "희망 분야·과목명을 입력하세요.";
   } else if (subject.length < 2) {
     errors.subject = "과목명은 2자 이상 입력하세요.";
+  } else if (typeof isInvalidDemandText === "function" && isInvalidDemandText(subject)) {
+    errors.subject =
+      "자음 반복, 무의미한 단어(예: 아무거나, 없음, 테스트) 등은 입력할 수 없습니다. 구체적인 과목명이나 분야를 입력해 주세요.";
   }
   if (!reason) {
     errors.reason = "요청 사유를 입력하세요.";
