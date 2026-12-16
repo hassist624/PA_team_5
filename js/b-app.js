@@ -598,64 +598,72 @@ function renderDetailKeywordSummary(demands, meta) {
 }
 
 function renderClusterCharts(summaries, scopedDemands) {
-  var searchEl = $("cluster-chart-search");
-  var keyword = searchEl ? searchEl.value.trim().toLowerCase() : "";
   var activeDemands = scopedDemands || getAnalysisDemands();
-
-  var filteredSummaries = keyword
-    ? summaries.filter(function (c) {
-        var clusterDemands = getClusterDemands(activeDemands, c.id);
-        var parts = [c.name].concat(c.sampleSubjects || []);
-        clusterDemands.forEach(function (d) {
-          parts.push(d.subject || "", d.reason || "");
-        });
-        return parts.join(" ").toLowerCase().indexOf(keyword) !== -1;
-      })
-    : summaries;
-
-  var top5 = filteredSummaries.slice(0, 5);
-  var rest = filteredSummaries.slice(5);
+  var top5 = summaries.slice(0, 5);
+  var rest = summaries.slice(5);
   var maxCount = top5.length ? top5[0].count : 1;
+  var totalDemandCount = activeDemands.length;
+  var detailOpen = $("cluster-detail") && !$("cluster-detail").hidden;
+  var activeClusterId = openClusterDetail._activeId;
 
   $("cluster-bars").innerHTML = top5
     .map(function (c, idx) {
       var pct = Math.max(8, Math.round((c.count / maxCount) * 100));
+      var sharePct = totalDemandCount ? Math.round((c.count / totalDemandCount) * 100) : 0;
+      var clusterDemands = getClusterDemands(activeDemands, c.id);
+      var pendingCount = 0;
+      clusterDemands.forEach(function (d) {
+        if (!findDecisionForDemand(state.decisions || [], d)) pendingCount += 1;
+      });
+      var statusBadgeHtml = pendingCount
+        ? '<span class="cluster-mini-badge is-pending">미검토 ' + pendingCount + "건</span>"
+        : '<span class="cluster-mini-badge is-done">검토 완료</span>';
+      var rowClass = "bar-row" + (idx === 0 ? " is-top1" : "");
+      if (detailOpen && activeClusterId === c.id) rowClass += " is-active";
       return (
-        '<button type="button" class="bar-row" data-cluster="' +
+        '<button type="button" class="' +
+        rowClass +
+        '" data-cluster="' +
         escapeHtml(c.id) +
         '" role="listitem">' +
-        '<span class="bar-label"><strong>TOP ' +
+        '<span class="bar-row-head">' +
+        '<span class="bar-label-inline">' +
+        '<span class="bar-rank">TOP ' +
         (idx + 1) +
-        "</strong> " +
+        "</span>" +
+        '<strong class="bar-name">' +
         escapeHtml(c.name) +
+        "</strong>" +
         clusterMiniBadgesHtml(c) +
+        statusBadgeHtml +
+        "</span>" +
+        '<span class="bar-count">' +
+        c.count +
+        "건 (" +
+        sharePct +
+        "%)</span>" +
         "</span>" +
         '<span class="bar-track"><span class="bar-fill" style="width:' +
         pct +
         '%"></span></span>' +
-        '<span class="bar-count">' +
-        c.count +
-        "건</span>" +
         "</button>"
       );
     })
-    .join("") ||
-    (keyword
-      ? '<p class="muted">검색 조건에 맞는 수요 군집이 없습니다.</p>'
-      : '<p class="muted">수요 데이터가 없습니다.</p>');
+    .join("") || '<p class="muted">수요 데이터가 없습니다.</p>';
 
   if (!rest.length) {
-    $("cluster-rest").innerHTML =
-      '<li class="muted">' +
-      (keyword ? "검색 결과의 6위 이하 항목이 없습니다." : "6위 이하 항목이 없습니다.") +
-      "</li>";
+    $("cluster-rest").innerHTML = '<li class="muted">6위 이하 항목이 없습니다.</li>';
   } else {
     $("cluster-rest").innerHTML = rest
       .map(function (c, idx) {
         var subjects = (c.sampleSubjects || []).join(", ") || c.name;
+        var restClass = "rest-item";
+        if (detailOpen && activeClusterId === c.id) restClass += " is-active";
         return (
           '<li>' +
-          '<button type="button" class="rest-item" data-cluster="' +
+          '<button type="button" class="' +
+          restClass +
+          '" data-cluster="' +
           escapeHtml(c.id) +
           '">' +
           "<strong>" +
@@ -764,11 +772,18 @@ function describeSlice(cx, cy, r, start, end) {
   );
 }
 
+function syncActiveClusterHighlight(clusterId) {
+  document.querySelectorAll("#cluster-bars .bar-row, #cluster-rest .rest-item").forEach(function (el) {
+    el.classList.toggle("is-active", el.getAttribute("data-cluster") === clusterId);
+  });
+}
+
 function openClusterDetail(clusterId) {
   var demands = getClusterDemands(getAnalysisDemands(), clusterId);
   if (!demands.length) {
     openClusterDetail._activeId = null;
     $("cluster-detail").hidden = true;
+    syncActiveClusterHighlight(null);
     return;
   }
   openClusterDetail._activeId = clusterId;
@@ -908,6 +923,7 @@ function openClusterDetail(clusterId) {
 
   $("cluster-detail").hidden = false;
   $("cluster-detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  syncActiveClusterHighlight(clusterId);
 }
 
 function renderProfessorOverview(activeDemands, summaries) {
@@ -962,15 +978,32 @@ function decisionStatusBadge(demand) {
 function renderAllDemandsList() {
   var root = $("all-demands-list");
   if (!root) return;
+  var searchEl = $("all-demands-search");
+  var keyword = searchEl ? searchEl.value.trim().toLowerCase() : "";
   var activeDemands = getAnalysisDemands();
   var summaries = buildClusterSummaries(activeDemands);
   if (!summaries.length) {
     root.innerHTML = '<p class="empty-block">표시할 수요 항목이 없습니다.</p>';
     return;
   }
-  root.innerHTML = summaries
+  var html = summaries
     .map(function (cluster, idx) {
       var demands = getClusterDemands(activeDemands, cluster.id);
+      if (keyword) {
+        var nameHit = String(cluster.name || "").toLowerCase().indexOf(keyword) !== -1;
+        if (!nameHit) {
+          demands = demands.filter(function (demand) {
+            var fields = [
+              demand.subject,
+              demand.reason,
+              demand.career,
+              formatAuthorLabel(demand),
+            ];
+            return fields.join("\n").toLowerCase().indexOf(keyword) !== -1;
+          });
+        }
+        if (!demands.length) return "";
+      }
       var cards = demands.length
         ? demands
             .map(function (demand) {
@@ -1013,6 +1046,8 @@ function renderAllDemandsList() {
       );
     })
     .join("");
+  root.innerHTML =
+    html || '<p class="empty-block">검색 조건에 맞는 수요 항목이 없습니다.</p>';
 }
 
 function refreshAllDemandsIfOpen() {
@@ -2656,7 +2691,9 @@ function bindProfessorPage() {
 
   $("decision-form").addEventListener("submit", onSaveDecision);
   $("btn-close-detail").addEventListener("click", function () {
+    openClusterDetail._activeId = null;
     $("cluster-detail").hidden = true;
+    syncActiveClusterHighlight(null);
   });
   var toggleAllDemands = $("btn-toggle-all-demands");
   if (toggleAllDemands) {
@@ -2905,12 +2942,22 @@ function bindProfessorPage() {
       renderProfessorDashboard();
     });
   }
-  var clusterChartSearch = $("cluster-chart-search");
-  if (clusterChartSearch) {
-    clusterChartSearch.addEventListener("input", function () {
-      var activeDemands = getAnalysisDemands();
-      var summaries = buildClusterSummaries(activeDemands);
-      renderClusterCharts(summaries, activeDemands);
+  var allDemandsSearch = $("all-demands-search");
+  if (allDemandsSearch) {
+    allDemandsSearch.addEventListener("input", function () {
+      clearTimeout(renderAllDemandsList._searchTimer);
+      renderAllDemandsList._searchTimer = setTimeout(function () {
+        var list = $("all-demands-list");
+        var toggle = $("btn-toggle-all-demands");
+        if (allDemandsSearch.value.trim() && list && list.hidden) {
+          list.hidden = false;
+          if (toggle) {
+            toggle.textContent = "모든 항목 접기";
+            toggle.setAttribute("aria-expanded", "true");
+          }
+        }
+        renderAllDemandsList();
+      }, 150);
     });
   }
   var decisionsSemester = $("decisions-semester");

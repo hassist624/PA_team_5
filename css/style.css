@@ -1420,15 +1420,15 @@ body:has(#hub-logout) > .wrap > .hero {
 }
 
 .bar-row {
-  display: grid;
-  grid-template-columns: minmax(120px, 1.2fr) 1.6fr auto;
-  gap: 0.55rem;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
   width: 100%;
   border: 1px solid #dce3ee;
   background: #fff;
   border-radius: 10px;
-  padding: 0.55rem 0.65rem;
+  padding: 0.7rem 0.85rem;
   text-align: left;
   cursor: pointer;
   font: inherit;
@@ -1436,10 +1436,65 @@ body:has(#hub-logout) > .wrap > .hero {
   transition: 0.15s ease;
 }
 
+.bar-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.bar-label-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.bar-rank {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  background: #172b4d;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.bar-name {
+  font-size: 0.92rem;
+  color: #0f172a;
+  word-break: keep-all;
+}
+
 .bar-row:hover,
 .rest-item:hover {
   border-color: #274472;
   background: #eff6ff;
+}
+
+.bar-row.is-top1 {
+  border-color: #93c5fd;
+  background: #f8fbff;
+}
+
+.bar-row.is-top1 .bar-rank {
+  background: #1d4ed8;
+}
+
+.bar-row.is-top1 .bar-fill {
+  background: #1d4ed8;
+}
+
+.bar-row.is-active,
+.rest-item.is-active {
+  border-color: #172b4d;
+  background: #eff6ff;
+  box-shadow: 0 0 0 2px rgba(23, 43, 77, 0.16);
 }
 
 .bar-label {
@@ -1469,6 +1524,16 @@ body:has(#hub-logout) > .wrap > .hero {
   letter-spacing: -0.01em;
 }
 
+.cluster-mini-badge.is-pending {
+  background: #fff3df;
+  color: #9a6b00;
+}
+
+.cluster-mini-badge.is-done {
+  background: #e3f5eb;
+  color: #1f7a4c;
+}
+
 .detail-keyword-bar {
   grid-column: 1 / -1;
   display: flex;
@@ -1492,7 +1557,8 @@ body:has(#hub-logout) > .wrap > .hero {
 
 .bar-track {
   display: block;
-  height: 12px;
+  width: 100%;
+  height: 14px;
   border-radius: 999px;
   background: #e4eef1;
   overflow: hidden;
@@ -1518,6 +1584,12 @@ body:has(#hub-logout) > .wrap > .hero {
   padding: 0;
   display: grid;
   gap: 0.45rem;
+}
+
+.cluster-chart-side .rest-list {
+  max-height: 390px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
 }
 
 .rest-item {
@@ -1734,6 +1806,10 @@ body:has(#hub-logout) > .wrap > .hero {
   flex-direction: column;
   gap: 1rem;
   margin-top: 1rem;
+}
+
+.all-demands-list[hidden] {
+  display: none;
 }
 
 .all-demands-group h4 {

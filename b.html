@@ -115,17 +115,6 @@
           TOP 5는 막대그래프, 6위 이하는 옆 목록에 과목명으로 표시됩니다. 항목을
           클릭하면 학년 비율(원형그래프)과 신청 사유를 볼 수 있습니다.
         </p>
-        <div class="toolbar" style="margin-bottom: 0.65rem">
-          <div class="field" style="flex: 1; min-width: 240px">
-            <label for="cluster-chart-search">수요 군집 검색</label>
-            <input
-              id="cluster-chart-search"
-              type="search"
-              placeholder="군집명·포함 과목명·요청 사유 키워드 검색"
-              autocomplete="off"
-            />
-          </div>
-        </div>
         <div class="cluster-chart-layout">
           <div class="cluster-chart-main card-soft">
             <h4 class="chart-subtitle">TOP 5 수요 군집</h4>
@@ -171,6 +160,17 @@
               <p class="muted" style="margin:0.25rem 0 0">수요 군집 차트에 표시된 군집 순위 순서대로 모든 신청 항목을 확인할 수 있습니다.</p>
             </div>
             <button type="button" class="btn btn-ghost" id="btn-toggle-all-demands" aria-expanded="false">모든 항목 보기</button>
+          </div>
+          <div class="toolbar" style="margin: 0.85rem 0 0">
+            <div class="field" style="flex: 1; min-width: 240px">
+              <label for="all-demands-search">수요 검색</label>
+              <input
+                id="all-demands-search"
+                type="search"
+                placeholder="군집명·과목명·요청 사유·희망 진로·작성자 검색"
+                autocomplete="off"
+              />
+            </div>
           </div>
           <div id="all-demands-list" class="all-demands-list" hidden></div>
         </div>
