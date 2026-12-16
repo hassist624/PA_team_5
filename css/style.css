@@ -941,8 +941,8 @@ td {
 
 #demand-table th:nth-child(6),
 #demand-table td:nth-child(6) {
-  min-width: 280px;
-  width: 34%;
+  min-width: 220px;
+  width: auto;
   word-break: keep-all;
 }
 
@@ -984,8 +984,10 @@ td {
 
 #demand-table th:nth-child(8),
 #demand-table td:nth-child(8) {
-  width: 100px;
-  white-space: nowrap;
+  width: 125px;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 #demand-table th:nth-child(9),
