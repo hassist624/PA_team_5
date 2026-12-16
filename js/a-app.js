@@ -434,7 +434,7 @@ function renderSummary() {
         escapeHtml(entry.subject || "-") +
         "</h3>" +
         (entry.clusterName
-          ? '<p class="muted">군집 ' + escapeHtml(entry.clusterName) + "</p>"
+          ? '<p class="muted">' + escapeHtml(entry.clusterName) + "</p>"
           : "") +
         "</div>" +
         '<span class="badge ok">' +
@@ -443,7 +443,7 @@ function renderSummary() {
         '<p style="margin:0 0 0.45rem;font-weight:600">' +
         escapeHtml(studentSummaryHeadline(entry)) +
         "</p>" +
-        '<p style="margin:0"><strong>교수 공식 사유:</strong> ' +
+        '<p style="margin:0"><strong>사유:</strong> ' +
         escapeHtml(entry.reasonText || "-") +
         "</p>" +
         subHtml +

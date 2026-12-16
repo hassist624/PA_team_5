@@ -574,19 +574,49 @@ function scorePeerPool(pool, peerWeightedKeys) {
   );
 }
 
+var MAX_ALL_RECOMMEND_COURSES = 15;
+
 /**
- * 한 풀에서 추천 과목을 최대 3개까지 채웁니다.
+ * PEER 과목이라도 같은 과목명의 DB 행이 있으면 설명·연도·학기·개설 구분을 합칩니다.
+ */
+function mergeDynamicCourseFields(course) {
+  if (!course || !DYNAMIC_PEER_COURSES || !DYNAMIC_PEER_COURSES.length) return course;
+  var key = normalizeText(course.name);
+  if (!key) return course;
+  var db = null;
+  for (var i = 0; i < DYNAMIC_PEER_COURSES.length; i++) {
+    var row = DYNAMIC_PEER_COURSES[i];
+    if (row && normalizeText(row.name) === key) {
+      db = row;
+      break;
+    }
+  }
+  if (!db) return course;
+  var copy = Object.assign({}, course);
+  if (db.description) copy.description = db.description;
+  if (db.year != null && String(db.year).trim() !== "") copy.year = db.year;
+  if (db.semester != null && String(db.semester).trim() !== "") copy.semester = db.semester;
+  if (db.courseStatus) copy.courseStatus = db.courseStatus;
+  return copy;
+}
+
+/**
+ * 한 풀에서 조건에 맞는 추천 과목을 최대 15개까지 채웁니다.
  * 세부 수요 최고점 10점 이상, 군집 점수 6점 이상이면서 그 풀 최상위 점수의 65% 이상인 과목만 담습니다.
  */
 function fillRecommendCoursesFromPool(pool, subjects, peerWeightedKeys, recommendCourses, pickedNames, peerUniversityMap) {
-  if (!pool || !pool.length || recommendCourses.length >= 3) return [];
+  if (!pool || !pool.length || recommendCourses.length >= MAX_ALL_RECOMMEND_COURSES) return [];
   var peerScored = scorePeerPool(pool, peerWeightedKeys);
 
   function pickCourse(course) {
     var nameKey = normalizeText(course && course.name);
-    if (!course || !nameKey || pickedNames[nameKey] || recommendCourses.length >= 3) return;
+    if (!course || !nameKey || pickedNames[nameKey] || recommendCourses.length >= MAX_ALL_RECOMMEND_COURSES) {
+      return;
+    }
     pickedNames[nameKey] = true;
-    recommendCourses.push(peerCourseWithUniversityCount(course, peerUniversityMap));
+    recommendCourses.push(
+      mergeDynamicCourseFields(peerCourseWithUniversityCount(course, peerUniversityMap))
+    );
   }
 
   if (subjects.length > 0) {
@@ -610,7 +640,7 @@ function fillRecommendCoursesFromPool(pool, subjects, peerWeightedKeys, recommen
   if (peerScored.length > 0) {
     var topScore = peerScored[0].score;
     pickCourse(peerScored[0].course);
-    for (var i = 1; i < peerScored.length && recommendCourses.length < 3; i++) {
+    for (var i = 1; i < peerScored.length && recommendCourses.length < MAX_ALL_RECOMMEND_COURSES; i++) {
       if (peerScored[i].score >= topScore * 0.65) pickCourse(peerScored[i].course);
     }
   }
@@ -629,6 +659,7 @@ function matchCoursesForCluster(cluster) {
       matchedCourse: null,
       recommendCourse: null,
       recommendCourses: [],
+      allRecommendCourses: [],
       allHits: [],
     };
   }
@@ -674,7 +705,11 @@ function matchCoursesForCluster(cluster) {
     peerUniversityMap
   );
   var dynamicScored = [];
-  if (recommendCourses.length < 3 && DYNAMIC_PEER_COURSES && DYNAMIC_PEER_COURSES.length) {
+  if (
+    recommendCourses.length < MAX_ALL_RECOMMEND_COURSES &&
+    DYNAMIC_PEER_COURSES &&
+    DYNAMIC_PEER_COURSES.length
+  ) {
     dynamicScored = fillRecommendCoursesFromPool(
       DYNAMIC_PEER_COURSES,
       subjects,
@@ -684,6 +719,9 @@ function matchCoursesForCluster(cluster) {
       peerUniversityMap
     );
   }
+
+  var allRecommendCourses = recommendCourses.slice(0, MAX_ALL_RECOMMEND_COURSES);
+  var previewCourses = allRecommendCourses.slice(0, 3);
 
   let matchType;
   let primary = null;
@@ -699,8 +737,9 @@ function matchCoursesForCluster(cluster) {
   return {
     matchType: matchType,
     matchedCourse: primary,
-    recommendCourse: recommendCourses[0] || null,
-    recommendCourses: recommendCourses,
+    recommendCourse: previewCourses[0] || null,
+    recommendCourses: previewCourses,
+    allRecommendCourses: allRecommendCourses,
     allHits: currentScored.concat(peerScored, dynamicScored),
   };
 }

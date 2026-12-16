@@ -42,9 +42,9 @@
         min-width: 820px;
       }
 
-      #demand-table td:nth-child(1),
       #demand-table td:nth-child(2),
-      #demand-table td:nth-child(8) {
+      #demand-table td:nth-child(3),
+      #demand-table td:nth-child(9) {
         white-space: nowrap;
       }
     </style>
@@ -164,13 +164,26 @@
             />
           </div>
         </div>
-        <p class="muted" id="demand-visible-label">
-          표시 <strong id="demand-visible">0</strong>건
-        </p>
+        <div class="demand-list-bar">
+          <p class="muted" id="demand-visible-label">
+            표시 <strong id="demand-visible">0</strong>건
+          </p>
+          <div class="demand-list-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="demand-toggle-select-all">
+              전체 선택
+            </button>
+            <button type="button" class="btn btn-danger btn-sm" id="demand-bulk-delete" disabled>
+              선택 삭제 (0건)
+            </button>
+          </div>
+        </div>
         <div class="table-wrap">
           <table id="demand-table">
             <thead>
               <tr>
+                <th aria-label="전체 선택">
+                  <input type="checkbox" id="demand-check-all" title="전체 선택 / 해제" />
+                </th>
                 <th>접수번호</th>
                 <th>학년</th>
                 <th>희망 진로</th>
@@ -767,6 +780,44 @@
         return notes;
       }
 
+      var selectedDemandIds = {};
+
+      function syncDemandSelectionUi() {
+        var boxes = document.querySelectorAll("#demand-body .demand-row-check");
+        var checkedCount = 0;
+        Array.prototype.forEach.call(boxes, function (box) {
+          if (box.checked) checkedCount += 1;
+        });
+        var bulk = document.getElementById("demand-bulk-delete");
+        var toggle = document.getElementById("demand-toggle-select-all");
+        var checkAll = document.getElementById("demand-check-all");
+        var none = boxes.length === 0;
+        var allChecked = !none && checkedCount === boxes.length;
+        if (bulk) {
+          bulk.disabled = checkedCount === 0;
+          bulk.textContent = "선택 삭제 (" + checkedCount + "건)";
+        }
+        if (checkAll) {
+          checkAll.disabled = none;
+          checkAll.checked = allChecked;
+        }
+        if (toggle) {
+          toggle.disabled = none;
+          toggle.textContent = allChecked ? "전체 해제" : "전체 선택";
+        }
+      }
+
+      function setVisibleDemandChecks(checked) {
+        document.querySelectorAll("#demand-body .demand-row-check").forEach(function (box) {
+          box.checked = checked;
+          var id = box.getAttribute("data-check-demand-id");
+          if (!id) return;
+          if (checked) selectedDemandIds[id] = true;
+          else delete selectedDemandIds[id];
+        });
+        syncDemandSelectionUi();
+      }
+
       function renderAdminDemands(state) {
         var semesterEl = document.getElementById("demand-semester");
         var semester = semesterEl ? semesterEl.value : "ALL";
@@ -788,7 +839,8 @@
               ? "조건에 맞는 수요가 없습니다"
               : "등록된 수요가 없습니다";
           body.innerHTML =
-            '<tr><td class="empty" colspan="8">' + message + "</td></tr>";
+            '<tr><td class="empty" colspan="9">' + message + "</td></tr>";
+          syncDemandSelectionUi();
           return;
         }
 
@@ -826,10 +878,19 @@
                 );
               })
               .join("");
+            var demandKey = String(demand.id == null ? "" : demand.id);
+            var checkedAttr = selectedDemandIds[demandKey] ? " checked" : "";
             return (
               "<tr" +
               (notes.length ? ' class="suspect"' : "") +
               ">" +
+              '<td><input type="checkbox" class="demand-row-check" data-check-demand-id="' +
+              escapeHtml(demand.id) +
+              '" aria-label="' +
+              escapeHtml(demand.subject || demand.id) +
+              " 선택\"" +
+              checkedAttr +
+              " /></td>" +
               "<td>" +
               idHtml +
               (cancelBadge || badge
@@ -870,6 +931,7 @@
             );
           })
           .join("");
+        syncDemandSelectionUi();
       }
 
       function renderAdminExtraOpinions(state) {
@@ -999,7 +1061,7 @@
               escapeHtml(entry.subject || "-") +
               "</h3>" +
               (entry.clusterName
-                ? '<p class="muted">군집 ' + escapeHtml(entry.clusterName) + "</p>"
+                ? '<p class="muted">' + escapeHtml(entry.clusterName) + "</p>"
                 : "") +
               "</div>" +
               '<span class="badge ok">' +
@@ -1008,7 +1070,7 @@
               '<p style="margin:0 0 0.45rem;font-weight:600">' +
               escapeHtml(adminSummaryHeadline(entry)) +
               "</p>" +
-              '<p style="margin:0"><strong>교수 공식 사유:</strong> ' +
+              '<p style="margin:0"><strong>사유:</strong> ' +
               escapeHtml(entry.reasonText || "-") +
               "</p>" +
               subHtml +
@@ -1079,8 +1141,43 @@
           setAdminStatus(formatDbError(err), true);
           return;
         }
+        delete selectedDemandIds[String(id)];
         showAdminState(loadState());
         setAdminStatus(id + " 수요를 삭제했습니다. 학생·교수 화면에도 반영됩니다.");
+      }
+
+      async function deleteSelectedDemands(ids) {
+        if (!ids || !ids.length) return;
+        var count = ids.length;
+        if (
+          !confirm(
+            "선택한 " + count + "건의 수요를 삭제할까요? 학생·교수 화면에도 반영됩니다."
+          )
+        ) {
+          return;
+        }
+        var selected = {};
+        ids.forEach(function (demandId) {
+          selected[String(demandId)] = true;
+        });
+        var state = loadState();
+        state.demands = (state.demands || []).filter(function (demand) {
+          return !selected[String(demand.id)];
+        });
+        try {
+          await saveState(state, "ADMIN-assistant");
+        } catch (err) {
+          showAdminState(loadState());
+          setAdminStatus(formatDbError(err), true);
+          return;
+        }
+        ids.forEach(function (demandId) {
+          delete selectedDemandIds[String(demandId)];
+        });
+        showAdminState(loadState());
+        setAdminStatus(
+          "선택한 " + count + "건의 수요를 삭제했습니다. 학생·교수 화면에도 반영됩니다."
+        );
       }
 
       async function deleteExtraOpinion(id) {
@@ -1351,6 +1448,34 @@
           renderAdminDemands(adminState || loadState());
           setAdminStatus("검색 조건을 초기화했습니다.");
         };
+        document.getElementById("demand-check-all").addEventListener("change", function () {
+          setVisibleDemandChecks(document.getElementById("demand-check-all").checked);
+        });
+        document.getElementById("demand-toggle-select-all").addEventListener("click", function () {
+          var boxes = document.querySelectorAll("#demand-body .demand-row-check");
+          if (!boxes.length) return;
+          var allOn = Array.prototype.every.call(boxes, function (box) {
+            return box.checked;
+          });
+          setVisibleDemandChecks(!allOn);
+        });
+        document.getElementById("demand-bulk-delete").addEventListener("click", function () {
+          var ids = [];
+          document.querySelectorAll("#demand-body .demand-row-check:checked").forEach(function (box) {
+            var demandId = box.getAttribute("data-check-demand-id");
+            if (demandId) ids.push(demandId);
+          });
+          deleteSelectedDemands(ids);
+        });
+        document.getElementById("demand-table").addEventListener("change", function (event) {
+          var box = event.target.closest(".demand-row-check");
+          if (!box) return;
+          var demandId = box.getAttribute("data-check-demand-id");
+          if (!demandId) return;
+          if (box.checked) selectedDemandIds[demandId] = true;
+          else delete selectedDemandIds[demandId];
+          syncDemandSelectionUi();
+        });
         document.getElementById("demand-table").addEventListener("click", async function (event) {
           var moveBtn = event.target.closest("button[data-move-demand-id]");
           if (moveBtn) {

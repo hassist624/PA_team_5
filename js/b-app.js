@@ -1045,6 +1045,29 @@ function focusRecommendCluster(clusterId) {
   }, 1600);
 }
 
+function renderRecommendDetailCard(course) {
+  var university = String((course && course.university) || "").trim();
+  var department = String((course && course.department) || "").trim();
+  var place = [university, department].filter(Boolean).join(" · ") || "-";
+  var term = formatRefCourseTerm(course || {});
+  var status = String((course && course.courseStatus) || "").trim();
+  var meta = place;
+  if (term && term !== "-") meta += " · " + term;
+  if (status) meta += " · " + status;
+  var description = String((course && course.description) || "").trim();
+  return (
+    '<article class="recommend-detail-card">' +
+    "<h4>" +
+    escapeHtml((course && course.name) || "-") +
+    "</h4>" +
+    '<p class="muted">' +
+    escapeHtml(meta) +
+    "</p>" +
+    (description ? "<p>" + escapeHtml(description) + "</p>" : "") +
+    "</article>"
+  );
+}
+
 function renderProfessorDashboard() {
   var activeDemands = getAnalysisDemands();
   var summaries = buildClusterSummaries(activeDemands);
@@ -1095,6 +1118,27 @@ function renderProfessorDashboard() {
                     .join("") +
                   "</div>"
                 : "-";
+            var allRecommend = match.allRecommendCourses || [];
+            var openDetails = renderProfessorDashboard._openRecommendDetails || {};
+            var detailOpen = !!openDetails[c.id];
+            var detailToggleHtml =
+              allRecommend.length > 3
+                ? '<button type="button" class="btn btn-ghost btn-sm" data-toggle-recommend-detail="' +
+                  escapeHtml(c.id) +
+                  '" aria-expanded="' +
+                  (detailOpen ? "true" : "false") +
+                  '">' +
+                  (detailOpen ? "추천 과목 접기" : "추천 과목 자세히 보기") +
+                  "</button>"
+                : "";
+            var detailListHtml =
+              allRecommend.length > 3
+                ? '<div class="recommend-detail-list"' +
+                  (detailOpen ? "" : " hidden") +
+                  ">" +
+                  allRecommend.map(renderRecommendDetailCard).join("") +
+                  "</div>"
+                : "";
             return (
               '<article class="recommend-card" data-cluster-id="' +
               escapeHtml(c.id) +
@@ -1123,10 +1167,9 @@ function renderProfessorDashboard() {
               '<button type="button" class="btn btn-primary btn-sm" data-go-decide-cluster="' +
               escapeHtml(c.id) +
               '">이 군집 결정 작성 ↓</button>' +
-              '<button type="button" class="btn btn-ghost btn-sm" data-go-recommend-cluster="' +
-              escapeHtml(c.id) +
-              '">이 군집 추천 과목 보기 →</button>' +
+              detailToggleHtml +
               "</div>" +
+              detailListHtml +
               "</article>"
             );
           })
@@ -1785,7 +1828,7 @@ function summaryCardHtml(entry, editing) {
     escapeHtml(entry.subject || "-") +
     "</h3>" +
     (entry.clusterName
-      ? '<p class="muted">군집 ' + escapeHtml(entry.clusterName) + "</p>"
+      ? '<p class="muted">' + escapeHtml(entry.clusterName) + "</p>"
       : "") +
     "</div>" +
     '<span class="badge ok">' +
@@ -1794,7 +1837,7 @@ function summaryCardHtml(entry, editing) {
     '<p style="margin:0 0 0.45rem;font-weight:600">' +
     escapeHtml(summaryHeadline(entry)) +
     "</p>" +
-    '<p style="margin:0"><strong>교수 공식 사유:</strong> ' +
+    '<p style="margin:0"><strong>사유:</strong> ' +
     escapeHtml(entry.reasonText || "-") +
     "</p>" +
     subHtml +
@@ -2638,6 +2681,23 @@ function bindProfessorPage() {
     });
   }
   document.addEventListener("click", function (e) {
+    var detailToggle = e.target.closest("[data-toggle-recommend-detail]");
+    if (detailToggle) {
+      var detailCard = detailToggle.closest(".recommend-card");
+      var detailList = detailCard && detailCard.querySelector(".recommend-detail-list");
+      if (!detailList) return;
+      var willOpen = detailList.hidden;
+      detailList.hidden = !willOpen;
+      detailToggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      detailToggle.textContent = willOpen ? "추천 과목 접기" : "추천 과목 자세히 보기";
+      if (!renderProfessorDashboard._openRecommendDetails) {
+        renderProfessorDashboard._openRecommendDetails = {};
+      }
+      var detailId = detailToggle.getAttribute("data-toggle-recommend-detail");
+      if (willOpen) renderProfessorDashboard._openRecommendDetails[detailId] = true;
+      else delete renderProfessorDashboard._openRecommendDetails[detailId];
+      return;
+    }
     var decideBtn = e.target.closest("[data-go-decide-cluster]");
     if (decideBtn) {
       var decideId = decideBtn.getAttribute("data-go-decide-cluster");
