@@ -576,12 +576,23 @@
               statusSet[it.status] = true;
             });
             var uniqueStatuses = Object.keys(statusSet);
+            var decidedCount = 0;
+            var pendingCount = 0;
+            group.items.forEach(function (it) {
+              if (it.status === "검토 중" || it.status === "대기" || !it.status) {
+                pendingCount += 1;
+              } else {
+                decidedCount += 1;
+              }
+            });
             var summaryStatus =
-              uniqueStatuses.length === 1 ? uniqueStatuses[0] : "혼합";
+              uniqueStatuses.length === 1
+                ? uniqueStatuses[0]
+                : "부분 처리 (완료 " + decidedCount + " / 대기 " + pendingCount + ")";
             var summaryBadgeClass =
-              summaryStatus === "혼합"
-                ? "badge sub"
-                : metricsStatusClass(summaryStatus);
+              uniqueStatuses.length === 1
+                ? metricsStatusClass(summaryStatus)
+                : "badge sub";
 
             var detailsHtml = "";
             if (isOpen) {

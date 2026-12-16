@@ -290,9 +290,9 @@ function renderResults(openClusterId) {
       });
       var uniqueStatuses = Object.keys(statusSet);
       var summaryStatus =
-        uniqueStatuses.length === 1 ? uniqueStatuses[0] : "혼합";
+        uniqueStatuses.length === 1 ? uniqueStatuses[0] : "일부 검토 완료";
       var summaryBadgeClass =
-        summaryStatus === "혼합" ? "badge sub" : statusClass(summaryStatus);
+        uniqueStatuses.length === 1 ? statusClass(summaryStatus) : "badge sub";
 
       var detailsHtml = "";
       if (isOpen) {

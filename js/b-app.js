@@ -363,10 +363,18 @@ function renderMetricsResults(openClusterId) {
         statusSet[it.status] = true;
       });
       var uniqueStatuses = Object.keys(statusSet);
+      var decidedCount = 0;
+      var pendingCount = 0;
+      group.items.forEach(function (it) {
+        if (it.status === "검토 중" || it.status === "대기" || !it.status) pendingCount += 1;
+        else decidedCount += 1;
+      });
       var summaryStatus =
-        uniqueStatuses.length === 1 ? uniqueStatuses[0] : "혼합";
+        uniqueStatuses.length === 1
+          ? uniqueStatuses[0]
+          : "부분 처리 (완료 " + decidedCount + " / 대기 " + pendingCount + ")";
       var summaryBadgeClass =
-        summaryStatus === "혼합" ? "badge sub" : metricsStatusClass(summaryStatus);
+        uniqueStatuses.length === 1 ? metricsStatusClass(summaryStatus) : "badge sub";
 
       var detailsHtml = "";
       if (isOpen) {
@@ -465,6 +473,140 @@ function getAnalysisDemands() {
   });
 }
 
+function clusterMiniBadgesHtml(cluster) {
+  var total = Number(cluster.count) || 0;
+  var grades = cluster.grades || {};
+  var senior = (Number(grades[3]) || 0) + (Number(grades[4]) || 0);
+  var seniorPct = total ? Math.round((senior / total) * 100) : 0;
+  var match = matchCoursesForCluster(cluster);
+  var matchLabel = match && match.matchedCourse ? "현행 유사과목 있음" : "신설 추천";
+  return (
+    '<span class="cluster-mini-badges">' +
+    '<span class="cluster-mini-badge">3·4학년 ' +
+    seniorPct +
+    "%</span>" +
+    '<span class="cluster-mini-badge">' +
+    matchLabel +
+    "</span>" +
+    "</span>"
+  );
+}
+
+var KEYWORD_STOPWORDS = {
+  그리고: 1,
+  그러나: 1,
+  하지만: 1,
+  그래서: 1,
+  때문에: 1,
+  대한: 1,
+  대해: 1,
+  위한: 1,
+  위해: 1,
+  있는: 1,
+  없는: 1,
+  하는: 1,
+  하여: 1,
+  해서: 1,
+  하면: 1,
+  하고: 1,
+  하며: 1,
+  있습니다: 1,
+  합니다: 1,
+  입니다: 1,
+  관련: 1,
+  필요: 1,
+  필요합니다: 1,
+  개설: 1,
+  과목: 1,
+  교과목: 1,
+  강의: 1,
+  수업: 1,
+  학생: 1,
+  희망: 1,
+  요청: 1,
+  사유: 1,
+  내용: 1,
+  부분: 1,
+  경우: 1,
+  통해: 1,
+  수강: 1,
+  신청: 1,
+  개편: 1,
+  기존: 1,
+  현재: 1,
+  이번: 1,
+  저희: 1,
+  우리: 1,
+  정말: 1,
+  매우: 1,
+  너무: 1,
+};
+
+function renderDetailKeywordSummary(demands, meta) {
+  var el = $("detail-keyword-summary");
+  if (!el) return;
+  var counts = {};
+  var labels = {};
+  var hints = ((meta && meta.keywords) || []).slice().sort(function (a, b) {
+    return String(b).length - String(a).length;
+  });
+  demands.forEach(function (demand) {
+    var text = String((demand.subject || "") + " " + (demand.reason || ""))
+      .toLowerCase()
+      .trim();
+    if (!text) return;
+    var found = {};
+    hints.forEach(function (keyword) {
+      var raw = String(keyword || "").trim();
+      var key = raw.toLowerCase();
+      if (key.length < 2) return;
+      if (text.indexOf(key) !== -1) found[key] = raw;
+    });
+    text.split(/[^0-9a-z가-힣]+/).forEach(function (token) {
+      var word = String(token || "").replace(/(은|는|이|가|을|를|의|에|와|과|도|로|으로|에서|에게|만|부터|까지)$/, "");
+      if (word.length < 2) word = String(token || "");
+      if (word.length < 2 || KEYWORD_STOPWORDS[word]) return;
+      var covered = Object.keys(found).some(function (key) {
+        return key.indexOf(word) !== -1 || word.indexOf(key) !== -1;
+      });
+      if (!covered) found[word] = word;
+    });
+    Object.keys(found).forEach(function (key) {
+      counts[key] = (counts[key] || 0) + 1;
+      if (!labels[key]) labels[key] = found[key];
+    });
+  });
+  var top = Object.keys(counts)
+    .map(function (key) {
+      return { word: labels[key] || key, count: counts[key], known: hints.some(function (keyword) {
+        return String(keyword || "").toLowerCase() === key;
+      }) };
+    })
+    .sort(function (a, b) {
+      if (b.count !== a.count) return b.count - a.count;
+      if (a.known !== b.known) return a.known ? -1 : 1;
+      return String(b.word).length - String(a.word).length;
+    })
+    .slice(0, 3);
+  if (!top.length) {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
+  }
+  el.hidden = false;
+  el.innerHTML = top
+    .map(function (item) {
+      return (
+        '<span class="keyword-chip">#' +
+        escapeHtml(item.word) +
+        " (" +
+        item.count +
+        "건)</span>"
+      );
+    })
+    .join("");
+}
+
 function renderClusterCharts(summaries, scopedDemands) {
   var searchEl = $("cluster-chart-search");
   var keyword = searchEl ? searchEl.value.trim().toLowerCase() : "";
@@ -496,6 +638,7 @@ function renderClusterCharts(summaries, scopedDemands) {
         (idx + 1) +
         "</strong> " +
         escapeHtml(c.name) +
+        clusterMiniBadgesHtml(c) +
         "</span>" +
         '<span class="bar-track"><span class="bar-fill" style="width:' +
         pct +
@@ -648,6 +791,7 @@ function openClusterDetail(clusterId) {
 
   $("detail-title").textContent =
     (meta ? meta.name : clusterId) + " · " + total + "건";
+  renderDetailKeywordSummary(demands, meta);
 
   var slices = buildPieSlices(grades, total);
   var cx = 90;
@@ -765,6 +909,7 @@ function openClusterDetail(clusterId) {
     if (appliedCluster && previousCluster !== clusterId) {
       if ($("dec-status")) $("dec-status").value = "";
       if ($("dec-reason-code")) $("dec-reason-code").value = "";
+      syncReasonGuide("");
       if ($("dec-reason-text")) $("dec-reason-text").value = "";
       if ($("dec-substitute")) $("dec-substitute").value = "";
       if ($("dec-save-msg")) $("dec-save-msg").textContent = "";
@@ -1044,6 +1189,24 @@ function getReasonDefaultText(code) {
     return r.code === code;
   });
   return found && typeof found.defaultText === "string" ? found.defaultText : "";
+}
+
+function syncReasonGuide(code) {
+  var el = $("dec-reason-guide");
+  if (!el) return;
+  var found = code
+    ? REASON_CODES.find(function (r) {
+        return r.code === code;
+      })
+    : null;
+  var guide = found && found.guide ? found.guide : "";
+  if (!guide) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = guide;
 }
 
 function getSelectedDecisionDemandIds() {
@@ -2487,6 +2650,7 @@ function bindProfessorPage() {
       }
       if ($("dec-status")) $("dec-status").value = "";
       if ($("dec-reason-code")) $("dec-reason-code").value = "";
+      syncReasonGuide("");
       if ($("dec-reason-text")) $("dec-reason-text").value = "";
       if ($("dec-substitute")) $("dec-substitute").value = "";
       if ($("dec-save-msg")) $("dec-save-msg").textContent = "";
@@ -2541,6 +2705,7 @@ function bindProfessorPage() {
     renderDecisionDemandList(cid);
     $("dec-status").value = "";
     $("dec-reason-code").value = "";
+    syncReasonGuide("");
     $("dec-reason-text").value = "";
     $("dec-substitute").value = "";
     $("dec-save-msg").textContent = "";
@@ -2548,6 +2713,7 @@ function bindProfessorPage() {
 
   $("dec-reason-code").addEventListener("change", function () {
     $("dec-reason-text").value = getReasonDefaultText($("dec-reason-code").value);
+    syncReasonGuide($("dec-reason-code").value);
   });
 
   var historyRoot = $("decisions-history-list");

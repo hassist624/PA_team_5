@@ -23,36 +23,43 @@ const REASON_CODES = [
     code: "OPEN_NEW",
     label: "신규 개설 반영",
     defaultText: "수요가 높아 신규 교과목 개설을 추진하기로 함.",
+    guide: "신규 개설 수요가 높고 기존 교육과정과 중복되지 않을 때 선택",
   },
   {
     code: "REVISE_CONTENT",
     label: "기존 과목 내용 개편 반영",
     defaultText: "기존 개설 교과목에 관련 내용 및 실습을 보강(개편)하기로 함.",
+    guide: "기존 개설 과목의 강의 내용·실습 보강으로 수요를 충족할 수 있을 때 선택",
   },
   {
     code: "SUBSTITUTE_OTHER",
     label: "타과·교양과목 대체 수강 가능",
     defaultText: "현행 타과·교양 또는 연계 교과목 수강으로 대체 가능함.",
+    guide: "타과·교양 또는 연계 교과목 수강 안내로 대체 가능할 때 선택",
   },
   {
     code: "FACULTY_LIMIT",
     label: "교원·강사 여건 제약",
     defaultText: "전임교원 및 강사 여건상 신규 개설이 어려움.",
+    guide: "전임교원·강사 수급 여건상 당장 신규 개설이 어려울 때 선택",
   },
   {
     code: "BUDGET_LIMIT",
     label: "예산·강의실 제약",
     defaultText: "예산 및 강의실 운영 여건상 신규 개설이 어려움.",
+    guide: "예산·강의실·실습 환경 여건상 신규 개설이 어려울 때 선택",
   },
   {
     code: "SIMILAR_EXISTS",
     label: "유사과목 기개설",
     defaultText: "유사한 내용을 다루는 교과목이 이미 개설되어 있음.",
+    guide: "유사한 내용을 다루는 교과목이 이미 개설되어 있을 때 선택",
   },
   {
     code: "OTHER",
     label: "기타",
     defaultText: "",
+    guide: "위 기준에 해당하지 않는 개별 사유를 직접 작성할 때 선택",
   },
 ];
 
