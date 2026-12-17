@@ -129,15 +129,8 @@ function renderExtraBoard() {
         : '<p class="muted">피드백 없음 (선택 사항)</p>';
 
       var title = o.subjectName || o.clusterName;
-      var metaLine =
-        escapeHtml(o.authorLabel || formatAuthorLabel(o)) +
-        " · 학생표시 " +
-        escapeHtml(o.publicLabel) +
-        " · " +
-        escapeHtml(o.createdAt);
-      if (o.subjectName) {
-        metaLine = escapeHtml(o.clusterName) + " · " + metaLine;
-      }
+      var dateOnly = o.createdAt ? formatSyncTime(o.createdAt).slice(0, 10) : "-";
+      var authorText = o.authorLabel || formatAuthorLabel(o);
       return (
         '<article class="result-card" data-extra-id="' +
         escapeHtml(o.id) +
@@ -145,7 +138,11 @@ function renderExtraBoard() {
         "<header><div><h3>" +
         escapeHtml(title) +
         '</h3><p class="muted">' +
-        metaLine +
+        escapeHtml(authorText) +
+        " · " +
+        escapeHtml(o.publicLabel) +
+        " · " +
+        escapeHtml(dateOnly) +
         "</p></div>" +
         confirmBadge +
         "</header>" +
