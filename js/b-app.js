@@ -104,14 +104,25 @@ function showClusterMoveNotice() {
 function renderExtraBoard() {
   var semesterEl = $("extra-semester");
   var semester = semesterEl ? semesterEl.value : "ALL";
+  var onlyUnconfirmedEl = $("extra-only-unconfirmed");
+  var onlyUnconfirmed = !!(onlyUnconfirmedEl && onlyUnconfirmedEl.checked);
   var all = getExtraOpinionsForDisplay(state);
   var list = all.filter(function (o) {
-    return matchesSemester(o, semester);
+    if (!matchesSemester(o, semester)) return false;
+    if (onlyUnconfirmed && o.professorConfirmed) return false;
+    return true;
+  });
+  list.sort(function (a, b) {
+    var aRank = a.professorConfirmed ? 1 : 0;
+    var bRank = b.professorConfirmed ? 1 : 0;
+    if (aRank !== bRank) return aRank - bRank;
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
   });
   var root = $("extra-board");
   if (!list.length) {
-    root.innerHTML =
-      semester !== "ALL"
+    root.innerHTML = onlyUnconfirmed
+      ? '<p class="empty-block">미확인 추가 의견이 없습니다.</p>'
+      : semester !== "ALL"
         ? '<p class="empty-block">선택한 학기에 제출된 추가 의견이 없습니다.</p>'
         : '<p class="empty-block">아직 제출된 추가 의견이 없습니다. 학생화면에서 미반영(반려) 건에 대해 추가 의견을 내면 여기에 표시됩니다.</p>';
     return;
@@ -131,6 +142,34 @@ function renderExtraBoard() {
       var title = o.subjectName || o.clusterName;
       var dateOnly = o.createdAt ? formatSyncTime(o.createdAt).slice(0, 10) : "-";
       var authorText = o.authorLabel || formatAuthorLabel(o);
+      var confirmed = o.professorConfirmed === true;
+      var replyValue = o.professorReply || "";
+      var formHtml = confirmed
+        ? '<div class="actions">' +
+          '<span class="extra-confirmed-label" style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.42rem 0.7rem;border-radius:999px;background:#f1f5f9;color:#475569;font-size:0.85rem;font-weight:600;border:1px solid #e2e8f0;user-select:none;cursor:default;">✓ 확인 완료</span>' +
+          '<button type="button" class="btn btn-ghost btn-toggle-extra-reply">' +
+          (o.professorReply ? "피드백 수정" : "피드백 작성") +
+          "</button>" +
+          "</div>" +
+          '<div class="extra-reply-editor" hidden>' +
+          '<textarea class="extra-reply" data-original="' +
+          escapeHtml(replyValue) +
+          '" placeholder="필요 시에만 작성">' +
+          escapeHtml(replyValue) +
+          "</textarea>" +
+          '<div class="actions">' +
+          '<button type="button" class="btn btn-primary btn-reply-extra">저장</button>' +
+          '<button type="button" class="btn btn-ghost btn-cancel-extra-reply">취소</button>' +
+          "</div>" +
+          "</div>"
+        : '<div class="field" style="margin-top:0.6rem">' +
+          "<label>피드백 작성 (선택)</label>" +
+          '<textarea class="extra-reply" placeholder="필요 시에만 작성"></textarea>' +
+          "</div>" +
+          '<div class="actions">' +
+          '<button type="button" class="btn btn-primary btn-confirm-extra">확인</button>' +
+          '<button type="button" class="btn btn-ghost btn-reply-extra">피드백 저장(+확인)</button>' +
+          "</div>";
       return (
         '<article class="result-card" data-extra-id="' +
         escapeHtml(o.id) +
@@ -150,14 +189,7 @@ function renderExtraBoard() {
         escapeHtml(o.content) +
         "</p>" +
         replyBlock +
-        '<div class="field" style="margin-top:0.6rem">' +
-        "<label>피드백 작성 (선택)</label>" +
-        '<textarea class="extra-reply" placeholder="필요 시에만 작성"></textarea>' +
-        "</div>" +
-        '<div class="actions">' +
-        '<button type="button" class="btn btn-primary btn-confirm-extra">확인</button>' +
-        '<button type="button" class="btn btn-ghost btn-reply-extra">피드백 저장(+확인)</button>' +
-        "</div>" +
+        formHtml +
         '<p class="form-msg extra-msg"></p>' +
         "</article>"
       );
@@ -178,6 +210,30 @@ function renderExtraBoard() {
         updateChrome();
         renderExtraBoard();
       }
+    });
+  });
+
+  root.querySelectorAll(".btn-toggle-extra-reply").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var card = btn.closest("[data-extra-id]");
+      var editor = card && card.querySelector(".extra-reply-editor");
+      if (!editor) return;
+      editor.hidden = false;
+      btn.hidden = true;
+      var area = editor.querySelector(".extra-reply");
+      if (area) area.focus();
+    });
+  });
+
+  root.querySelectorAll(".btn-cancel-extra-reply").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var card = btn.closest("[data-extra-id]");
+      var editor = card && card.querySelector(".extra-reply-editor");
+      var area = editor && editor.querySelector(".extra-reply");
+      var toggle = card && card.querySelector(".btn-toggle-extra-reply");
+      if (area) area.value = area.getAttribute("data-original") || "";
+      if (editor) editor.hidden = true;
+      if (toggle) toggle.hidden = false;
     });
   });
 
@@ -3029,6 +3085,12 @@ function bindProfessorPage() {
   var extraSemester = $("extra-semester");
   if (extraSemester) {
     extraSemester.addEventListener("change", function () {
+      renderExtraBoard();
+    });
+  }
+  var extraOnlyUnconfirmed = $("extra-only-unconfirmed");
+  if (extraOnlyUnconfirmed) {
+    extraOnlyUnconfirmed.addEventListener("change", function () {
       renderExtraBoard();
     });
   }
