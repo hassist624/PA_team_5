@@ -247,6 +247,7 @@ function opinionFromRow(row) {
   return {
     id: row.id,
     clusterId: row.cluster_id,
+    demandId: row.demand_id || null,
     decisionId: row.decision_id || null,
     ownerId: ownerId,
     accountHash: ownerId,
@@ -320,6 +321,7 @@ function opinionInsertPayload(opinion, preserveOwner) {
   var payload = {
     id: opinion.id,
     cluster_id: opinion.clusterId,
+    demand_id: opinion.demandId || null,
     decision_id: opinion.decisionId || null,
     author_name: opinion.authorName || "시드 데이터",
     school_id: opinion.schoolId || "",
@@ -337,6 +339,7 @@ function opinionInsertPayload(opinion, preserveOwner) {
 function opinionUpdatePayload(opinion) {
   return {
     cluster_id: opinion.clusterId,
+    demand_id: opinion.demandId || null,
     decision_id: opinion.decisionId || null,
     author_name: opinion.authorName || "",
     school_id: opinion.schoolId || "",

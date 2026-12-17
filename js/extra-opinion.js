@@ -32,9 +32,9 @@ function isApprovedDecision(status) {
 
 /**
  * 학생이 미반영(반려) 결과에 추가 의견 제출
- * 동일 로그인 + 동일 군집 1회
+ * 동일 로그인 + 동일 신청(demandId) 1회
  */
-async function submitExtraOpinion(state, sessionOrHash, clusterId, content) {
+async function submitExtraOpinion(state, sessionOrHash, demandId, content) {
   var accountHash =
     typeof sessionOrHash === "string"
       ? sessionOrHash
@@ -42,8 +42,8 @@ async function submitExtraOpinion(state, sessionOrHash, clusterId, content) {
   if (!accountHash) {
     return { ok: false, message: "로그인이 필요합니다." };
   }
-  if (!clusterId) {
-    return { ok: false, message: "대상 군집이 없습니다." };
+  if (!demandId) {
+    return { ok: false, message: "대상 신청이 없습니다." };
   }
 
   var authorName =
@@ -70,26 +70,18 @@ async function submitExtraOpinion(state, sessionOrHash, clusterId, content) {
     return { ok: false, message: "추가 의견은 800자 이내로 작성해 주세요." };
   }
 
-  var ownDemands = getMyDemandsInCluster(state, accountHash, clusterId);
-  if (!ownDemands.length) {
+  var demand = (state.demands || []).find(function (d) {
+    return d && d.id === demandId && d.accountHash === accountHash && !d.cancelled;
+  });
+  if (!demand) {
     return {
       ok: false,
       message: "본인이 제출한 수요에 대해서만 추가 의견을 작성할 수 있습니다.",
     };
   }
 
-  var rejectedDecision = null;
-  for (var i = 0; i < ownDemands.length; i++) {
-    var dDec =
-      typeof findDecisionForDemand === "function"
-        ? findDecisionForDemand(state.decisions || [], ownDemands[i])
-        : findDecisionForCluster(state.decisions || [], clusterId);
-    if (dDec && isRejectedDecision(dDec.status)) {
-      rejectedDecision = dDec;
-      break;
-    }
-  }
-  if (!rejectedDecision) {
+  var decision = findDecisionForDemand(state.decisions || [], demand);
+  if (!decision || !isRejectedDecision(decision.status)) {
     return {
       ok: false,
       message: "미반영(반려)으로 결정된 본인 수요에만 추가 의견을 제출할 수 있습니다.",
@@ -99,7 +91,7 @@ async function submitExtraOpinion(state, sessionOrHash, clusterId, content) {
   if (!state.extraOpinions) state.extraOpinions = [];
 
   var dup = state.extraOpinions.some(function (o) {
-    return o.accountHash === accountHash && o.clusterId === clusterId;
+    return o.accountHash === accountHash && o.demandId === demandId;
   });
   if (dup) {
     return {
@@ -110,8 +102,9 @@ async function submitExtraOpinion(state, sessionOrHash, clusterId, content) {
 
   var row = {
     id: nextExtraOpinionId(state),
-    clusterId: clusterId,
-    decisionId: rejectedDecision.id,
+    clusterId: assignClusterId(demand),
+    demandId: demand.id,
+    decisionId: decision.id,
     accountHash: accountHash,
     authorName: authorName || "시드 데이터",
     schoolId: schoolId || "",
@@ -136,10 +129,10 @@ async function submitExtraOpinion(state, sessionOrHash, clusterId, content) {
   };
 }
 
-function hasExtraOpinion(state, accountHash, clusterId) {
-  if (!state.extraOpinions || !accountHash) return false;
+function hasExtraOpinion(state, accountHash, demandId) {
+  if (!state.extraOpinions || !accountHash || !demandId) return false;
   return state.extraOpinions.some(function (o) {
-    return o.accountHash === accountHash && o.clusterId === clusterId;
+    return o.accountHash === accountHash && o.demandId === demandId;
   });
 }
 
@@ -151,6 +144,11 @@ function getExtraOpinionsForDisplay(state) {
     })
     .map(function (o) {
       var meta = getClusterMeta(o.clusterId);
+      var demand = o.demandId
+        ? (state.demands || []).find(function (d) {
+            return d && d.id === o.demandId;
+          })
+        : null;
       var decision =
         (o.decisionId &&
           (state.decisions || []).find(function (d) {
@@ -163,6 +161,8 @@ function getExtraOpinionsForDisplay(state) {
           : o.authorName || "시드 데이터";
       return {
         id: o.id,
+        demandId: o.demandId || null,
+        subjectName: demand ? demand.subject : "",
         clusterId: o.clusterId,
         clusterName: meta ? meta.name : o.clusterId,
         content: o.content,

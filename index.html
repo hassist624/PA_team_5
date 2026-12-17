@@ -969,6 +969,13 @@
               : "";
             var meta = getClusterMeta(opinion.clusterId);
             var clusterName = meta && meta.name ? meta.name : opinion.clusterId || "-";
+            var linkedDemand = opinion.demandId
+              ? (state.demands || []).find(function (d) {
+                  return d && d.id === opinion.demandId;
+                })
+              : null;
+            var subjectLabel =
+              linkedDemand && linkedDemand.subject ? linkedDemand.subject : clusterName;
             var confirmBadge = opinion.professorConfirmed
               ? '<span class="badge ok">확인</span>'
               : '<span class="badge pending">미확인</span>';
@@ -981,7 +988,7 @@
               badge +
               "</td>" +
               "<td>" +
-              escapeHtml(clusterName) +
+              escapeHtml(subjectLabel) +
               "</td>" +
               "<td>" +
               escapeHtml(opinion.content) +

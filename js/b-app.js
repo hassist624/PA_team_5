@@ -128,18 +128,24 @@ function renderExtraBoard() {
           "</p>"
         : '<p class="muted">피드백 없음 (선택 사항)</p>';
 
+      var title = o.subjectName || o.clusterName;
+      var metaLine =
+        escapeHtml(o.authorLabel || formatAuthorLabel(o)) +
+        " · 학생표시 " +
+        escapeHtml(o.publicLabel) +
+        " · " +
+        escapeHtml(o.createdAt);
+      if (o.subjectName) {
+        metaLine = escapeHtml(o.clusterName) + " · " + metaLine;
+      }
       return (
         '<article class="result-card" data-extra-id="' +
         escapeHtml(o.id) +
         '">' +
         "<header><div><h3>" +
-        escapeHtml(o.clusterName) +
+        escapeHtml(title) +
         '</h3><p class="muted">' +
-        escapeHtml(o.authorLabel || formatAuthorLabel(o)) +
-        " · 학생표시 " +
-        escapeHtml(o.publicLabel) +
-        " · " +
-        escapeHtml(o.createdAt) +
+        metaLine +
         "</p></div>" +
         confirmBadge +
         "</header>" +

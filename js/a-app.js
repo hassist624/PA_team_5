@@ -597,18 +597,17 @@ async function cancelMyDemand(demandId) {
   showToast("신청을 취소했습니다. 내 신청 내역에 취소로 남습니다.");
 }
 
-function rejectedOwnClusters() {
-  var seen = {};
+function rejectedOwnDemands() {
   var list = [];
   myDemands().forEach(function (d) {
     if (d.cancelled) return;
-    var cid = assignClusterId(d);
-    if (!cid || seen[cid]) return;
     var decision = findDecisionForDemand(state.decisions || [], d);
     if (!decision || !isRejectedDecision(decision.status)) return;
-    seen[cid] = true;
+    var cid = assignClusterId(d);
     var meta = getClusterMeta(cid);
     list.push({
+      demandId: d.id,
+      subject: d.subject,
       clusterId: cid,
       clusterName: meta ? meta.name : cid,
       decision: decision,
@@ -640,7 +639,7 @@ function renderInbox() {
     return;
   }
 
-  var targets = rejectedOwnClusters();
+  var targets = rejectedOwnDemands();
   var mineOpinions = getMyExtraOpinions(state, session.accountHash);
   var readCount = mineOpinions.filter(function (o) {
     return o.professorConfirmed;
@@ -654,28 +653,30 @@ function renderInbox() {
     return;
   }
 
-  var targetIds = {};
+  var targetDemandIds = {};
   var html = targets
     .map(function (target) {
-      targetIds[target.clusterId] = true;
+      targetDemandIds[target.demandId] = true;
       var submitted = hasExtraOpinion(
         state,
         session.accountHash,
-        target.clusterId
+        target.demandId
       );
       var opinion = submitted
         ? mineOpinions.find(function (o) {
-            return o.clusterId === target.clusterId;
+            return o.demandId === target.demandId;
           })
         : null;
       var body = opinion
         ? opinionView(opinion)
-        : opinionForm(target.clusterId);
+        : opinionForm(target.demandId);
       return (
         '<article class="result-card">' +
         "<header><div><h3>" +
+        escapeHtml(target.subject) +
+        '</h3><p class="muted">' +
         escapeHtml(target.clusterName) +
-        '</h3><p class="muted">학과 결정: 미반영' +
+        " · 학과 결정: 미반영" +
         (target.decision && target.decision.reasonText
           ? " — " + escapeHtml(target.decision.reasonText)
           : "") +
@@ -690,13 +691,13 @@ function renderInbox() {
 
   html += mineOpinions
     .filter(function (o) {
-      return !targetIds[o.clusterId];
+      return !targetDemandIds[o.demandId];
     })
     .map(function (o) {
       return (
         '<article class="result-card">' +
         "<header><div><h3>" +
-        escapeHtml(o.clusterName) +
+        escapeHtml(o.subjectName || o.clusterName) +
         '</h3><p class="muted">이전에 제출한 추가 의견</p></div>' +
         opinionReadBadge(o) +
         "</header>" +
@@ -710,12 +711,12 @@ function renderInbox() {
   root.querySelectorAll(".extra-opinion-form").forEach(function (form) {
     form.addEventListener("submit", async function (e) {
       e.preventDefault();
-      var clusterId = form.getAttribute("data-cluster");
+      var demandId = form.getAttribute("data-demand");
       var textarea = form.querySelector(".eo-content");
       var result = await submitExtraOpinion(
         state,
         session,
-        clusterId,
+        demandId,
         textarea ? textarea.value : ""
       );
       state = loadState();
@@ -733,10 +734,10 @@ function renderInbox() {
   });
 }
 
-function opinionForm(clusterId) {
+function opinionForm(demandId) {
   return (
-    '<form class="reconsider-form extra-opinion-form" data-cluster="' +
-    escapeHtml(clusterId) +
+    '<form class="reconsider-form extra-opinion-form" data-demand="' +
+    escapeHtml(demandId) +
     '">' +
     '<p class="muted">개설이 어렵다면 특강, 기존 과목 보강, 연계 수강처럼 다른 방안을 제안해 주세요. 5자 이상, 800자 이내이며 같은 결과에는 한 번만 제출됩니다.</p>' +
     '<div class="field"><label>추가 의견</label>' +
